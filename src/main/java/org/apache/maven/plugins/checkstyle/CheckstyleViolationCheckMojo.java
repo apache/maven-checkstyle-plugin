@@ -319,21 +319,34 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private File useFile;
 
     /**
-     * Specifies the names filter of the source files to be excluded for
-     * Checkstyle.
+     * Specifies the names filter of the source files to be excluded for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched in the same way as <code>includes</code>: against the path of a file relative
+     * to the source directory it was found in, for example <code>org/example/generated/**</code>. Several patterns can
+     * be given, separated by commas.
      */
     @Parameter(property = "checkstyle.excludes")
     private String excludes;
 
     /**
      * Specifies the names filter of the source files to be used for Checkstyle.
+     * <p>
+     * Ant-style patterns, applied to every source directory (and test source directory, if
+     * <code>includeTestSourceDirectory</code> is enabled).
+     * The patterns are matched against the path of a file relative to the source directory it was found in
+     * (for example <code>org/example/Foo.java</code> below <code>src/main/java</code>), not relative to the project
+     * base directory, so a pattern like <code>src/**&#47;*.java</code> matches nothing. Several patterns can be given,
+     * separated by commas.
+     * To skip generated sources, use <code>excludeGeneratedSources</code> instead of narrowing the includes.
      */
     @Parameter(property = "checkstyle.includes", defaultValue = JAVA_FILES, required = true)
     private String includes;
 
     /**
-     * Specifies the names filter of the files to be excluded for
-     * Checkstyle when checking resources.
+     * Specifies the names filter of the resource files to be excluded for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched in the same way as <code>resourceIncludes</code>: against the path of a file
+     * relative to the resource directory it was found in. Several patterns can be given, separated by commas.
      *
      * @since 2.11
      */
@@ -341,7 +354,11 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private String resourceExcludes;
 
     /**
-     * Specifies the names filter of the files to be used for Checkstyle when checking resources.
+     * Specifies the names filter of the resource files to be used for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched against the path of a file relative to the resource directory it was found in
+     * (for example <code>messages/labels.properties</code> below <code>src/main/resources</code>), not relative to
+     * the project base directory. Several patterns can be given, separated by commas.
      *
      * @since 2.11
      */
