@@ -1,5 +1,5 @@
 ---
-title: Upgrading Checkstyle at Runtime
+title: Upgrade Checkstyle at Runtime
 author: 
   - 2022-02-07
 ---
@@ -23,11 +23,16 @@ specific language governing permissions and limitations
 under the License.
 -->
 
-# Upgrading Checkstyle at Runtime
+<a id="Upgrading_Checkstyle_at_Runtime"></a>
 
-Maven Checkstyle plugin comes with a default Checkstyle version: for `maven-checkstyle-plugin ${project.version}`, Checkstyle ${checkstyleVersion} is used by default.
+# Upgrade Checkstyle at Runtime
 
-Given Checkstyle generally keeps good compatibility between versions, you can override the version used at runtime to benefit from [Checkstyle latest bugfixes](https://checkstyle.org/releasenotes.html):
+The Maven Checkstyle Plugin has a default Checkstyle version.
+For `maven-checkstyle-plugin ${project.version}`, the plugin uses Checkstyle ${checkstyleVersion} by default.
+
+You can override the version used at runtime with a plugin dependency.
+This lets you use the [latest Checkstyle checks and bug fixes](https://checkstyle.org/release-notes.html).
+Declare it in `<pluginManagement>` so that it applies both to the `check` goal and to the reports:
 
 ```xml
 <project>
@@ -53,3 +58,15 @@ Given Checkstyle generally keeps good compatibility between versions, you can ov
   ...
 </project>
 ```
+
+Newer Checkstyle versions need a newer Java version than the plugin itself.
+Run Maven with a JDK that the chosen Checkstyle version supports:
+
+| Checkstyle | Minimum Java |
+|:---|:---|
+| 10.x | 11 |
+| 11.x and 12.x | 17 |
+| 13.x and later | 21 |
+
+The predefined `sun_checks.xml` and `google_checks.xml` rulesets come from the Checkstyle JAR.
+When you upgrade Checkstyle, they change with it and can report new violations.

@@ -1,5 +1,5 @@
 ---
-title: Using a Suppressions Filter
+title: Suppressions Filter
 author: 
   - 2006-07-21
 ---
@@ -23,9 +23,13 @@ specific language governing permissions and limitations
 under the License.
 -->
 
-# Using a Suppressions Filter
+<a id="Using_a_Suppressions_Filter"></a>
 
-Checkstyle allows the definition of a list of files and their line ranges that should be suppressed from reporting any violations (known as a [suppressions filter](https://checkstyle.org/config.html#Filters) ).
+# Suppressions Filter
+
+Checkstyle lets you define a list of files and their line ranges.
+Checkstyle does not report violations in these ranges.
+This list is called a [suppressions filter](https://checkstyle.org/filters/suppressionfilter.html).
 
 Example: `checkstyle-suppressions.xml`
 
@@ -33,8 +37,8 @@ Example: `checkstyle-suppressions.xml`
 <?xml version="1.0"?>
 
 <!DOCTYPE suppressions PUBLIC
-     "-//Checkstyle//DTD SuppressionFilter Configuration 1.0//EN"
-     "https://checkstyle.org/dtds/suppressions_1_0.dtd">
+     "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+     "https://checkstyle.org/dtds/suppressions_1_2.dtd">
 
 <suppressions>
   <suppress checks="JavadocStyleCheck"
@@ -46,7 +50,7 @@ Example: `checkstyle-suppressions.xml`
 </suppressions>
 ```
 
-Example: `pom.xml` - Specifies the suppressions filter that Checkstyle should use.
+Example: `pom.xml` - This configuration specifies the suppressions filter for Checkstyle.
 
 ```xml
 <project>
@@ -60,7 +64,6 @@ Example: `pom.xml` - Specifies the suppressions filter that Checkstyle should us
         <configuration>
           <configLocation>checkstyle.xml</configLocation>
           <suppressionsLocation>checkstyle-suppressions.xml</suppressionsLocation>
-          <suppressionsFileExpression>checkstyle.suppressions.file</suppressionsFileExpression>
         </configuration>
       </plugin>
     </plugins>
@@ -68,3 +71,7 @@ Example: `pom.xml` - Specifies the suppressions filter that Checkstyle should us
   ...
 </project>
 ```
+
+The plugin applies the suppressions file itself, so `checkstyle.xml` needs no `SuppressionFilter` module.
+The plugin also passes the path of the file to Checkstyle in the `checkstyle.suppressions.file` property.
+If your Checkstyle configuration refers to the file under another property name, set that name with the `suppressionsFileExpression` parameter.
