@@ -244,8 +244,8 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         // column 2: Rule name + configured attributes
         sink.tableCell();
         if (!"extension".equals(category)) {
-            sink.link(
-                    "https://checkstyle.org/checks/" + category + "/" + ruleName.toLowerCase(Locale.ENGLISH) + ".html");
+            sink.link("https://checkstyle.org/checks/" + category + "/"
+                    + RuleUtil.getName(ruleName).toLowerCase(Locale.ENGLISH) + ".html");
             sink.text(ruleName);
             sink.link_();
         } else {
@@ -623,13 +623,16 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
                 // it breaks our rule aggregate section entirely.  The counts are off but this is
                 // not appropriate fix location per MCHECKSTYLE-365.
                 String configSeverity = getConfigProperty(childConfig, null, "severity", null);
+                // the configured name may be a fully qualified class name or end with "Check", the rule name of an
+                // event never does: compare both the same way
+                String ruleNameToMatch = RuleUtil.getName(ruleName);
 
                 // count rule violations
                 long violations = 0;
                 AuditEvent lastMatchedEvent = null;
                 for (List<AuditEvent> errors : results.getFiles().values()) {
                     for (AuditEvent event : errors) {
-                        if (matchRule(event, ruleName, fixedmessage, configSeverity)) {
+                        if (matchRule(event, ruleNameToMatch, fixedmessage, configSeverity)) {
                             lastMatchedEvent = event;
                             violations++;
                         }
