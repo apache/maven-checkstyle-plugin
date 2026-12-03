@@ -157,6 +157,14 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private boolean logViolationsToConsole;
 
     /**
+     * Also log warning violations that are below the configured violation severity.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.logWarnings", defaultValue = "false")
+    private boolean logWarnings;
+
+    /**
      * Output the detected violation count to the console.
      *
      * @since 3.0.1
@@ -700,7 +708,8 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
 
         violations.stream()
-                .filter(violation -> isViolation(violation.getSeverity()))
+                .filter(violation -> isViolation(violation.getSeverity())
+                        || (logWarnings && "warning".equals(violation.getSeverity())))
                 .filter(violation -> !ignore(ignores, violation.getSource()))
                 .forEach(violation -> {
                     final String message = String.format(

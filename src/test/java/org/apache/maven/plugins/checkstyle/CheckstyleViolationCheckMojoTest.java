@@ -30,6 +30,7 @@ import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
@@ -146,5 +147,38 @@ public class CheckstyleViolationCheckMojoTest {
     @Test
     public void testNoFail(CheckstyleViolationCheckMojo mojo) throws Exception {
         mojo.execute();
+    }
+
+    @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
+    @MojoParameter(name = "outputFile", value = "src/test/resources/plugin-configs/check-plugin-warning-output.xml")
+    @MojoParameter(name = "skipExec", value = "true")
+    @MojoParameter(name = "failOnViolation", value = "false")
+    @MojoParameter(name = "violationSeverity", value = "error")
+    @MojoParameter(name = "logViolationsToConsole", value = "true")
+    @MojoParameter(name = "logWarnings", value = "true")
+    @Test
+    public void testWarningsAreLoggedWhenOptedIn(CheckstyleViolationCheckMojo mojo) throws Exception {
+        Log log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+
+        mojo.execute();
+
+        Mockito.verify(log).warn(Mockito.contains("A warning violation"));
+    }
+
+    @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
+    @MojoParameter(name = "outputFile", value = "src/test/resources/plugin-configs/check-plugin-warning-output.xml")
+    @MojoParameter(name = "skipExec", value = "true")
+    @MojoParameter(name = "failOnViolation", value = "false")
+    @MojoParameter(name = "violationSeverity", value = "error")
+    @MojoParameter(name = "logViolationsToConsole", value = "true")
+    @Test
+    public void testWarningsRemainHiddenByDefault(CheckstyleViolationCheckMojo mojo) throws Exception {
+        Log log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+
+        mojo.execute();
+
+        Mockito.verify(log, Mockito.never()).warn(Mockito.contains("A warning violation"));
     }
 }
