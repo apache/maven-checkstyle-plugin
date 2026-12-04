@@ -266,6 +266,75 @@ public class CheckstyleViolationCheckScenarioTest {
                 execution.failure(MojoFailureException.class).getMessage());
     }
 
+    /** MCHECKSTYLE-420: with the default includes, every Java file below the source directory is checked. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-420-includes")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testDefaultIncludes(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "You have 2 Checkstyle violations.",
+                execution.failure(MojoFailureException.class).getMessage());
+        assertChecked(execution, "Included.java", "Other.java");
+    }
+
+    /** MCHECKSTYLE-420: includes are matched against the path relative to the source directory. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-420-includes")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "includes", value = "org/included/**/*.java")
+    @Test
+    public void testIncludesRelativeToSourceDirectory(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "You have 1 Checkstyle violation.",
+                execution.failure(MojoFailureException.class).getMessage());
+        assertChecked(execution, "Included.java");
+        assertNotChecked(execution, "Other.java");
+    }
+
+    /**
+     * MCHECKSTYLE-420: includes are not matched against the path relative to the project base directory, so a
+     * pattern starting with the source directory itself selects no file.
+     */
+    @Basedir("/check-scenarios/MCHECKSTYLE-420-includes")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "includes", value = "src/**/*.java")
+    @Test
+    public void testIncludesRelativeToBasedirMatchNothing(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
+        assertTrue(
+                execution.output.contains("Added 0 source files found in"),
+                () -> "Expected no source files to be selected in: " + execution.output);
+        assertNotChecked(execution, "Included.java", "Other.java");
+    }
+
+    /** MCHECKSTYLE-420: excludes are matched against the path relative to the source directory, as includes are. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-420-includes")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "excludes", value = "org/other/**")
+    @Test
+    public void testExcludesRelativeToSourceDirectory(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "You have 1 Checkstyle violation.",
+                execution.failure(MojoFailureException.class).getMessage());
+        assertChecked(execution, "Included.java");
+        assertNotChecked(execution, "Other.java");
+    }
+
     /** check-tests-only: a project with test sources only is checked, and failsOnError reports the error count. */
     @Basedir("/check-scenarios/check-tests-only")
     @InjectMojo(goal = "check", pom = "pom.xml")
@@ -322,6 +391,23 @@ public class CheckstyleViolationCheckScenarioTest {
                 (File) org.apache.maven.api.plugin.testing.MojoExtension.getVariableValueFromObject(mojo, "outputFile");
         assertNotNull(outputFile);
         return new String(Files.readAllBytes(outputFile.toPath()), StandardCharsets.UTF_8);
+    }
+
+    /** Asserts that a violation was logged for each of the given files, i.e. that they were checked. */
+    private static void assertChecked(Execution execution, String... fileNames) {
+        for (String fileName : fileNames) {
+            assertTrue(
+                    execution.output.contains(fileName + ":["),
+                    () -> fileName + " was not checked: " + execution.output);
+        }
+    }
+
+    /** Asserts that no violation was logged for any of the given files, i.e. that they were not checked. */
+    private static void assertNotChecked(Execution execution, String... fileNames) {
+        for (String fileName : fileNames) {
+            assertFalse(
+                    execution.output.contains(fileName + ":["), () -> fileName + " was checked: " + execution.output);
+        }
     }
 
     private static int count(String text, String part) {
