@@ -25,4 +25,4 @@ assert !buildLog.contains("[INFO] There are 3 errors reported by Checkstyle")
 
 // the check ran in the parent (pom packaging, counted as one of the three) and in both children: child-a with
 // sourceDirectories, child-b with testSourceDirectories
-assert buildLog.count("[INFO] You have 0 Checkstyle violations.") == 3
+assert buildLog.count("[INFO] You have 0 Checkstyle violations (error: 0, warning: 0, info: 0).") == 3
