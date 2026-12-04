@@ -73,6 +73,11 @@ public class CheckstyleExecutorRequest {
 
     private boolean failsOnError;
 
+    /**
+     * The lowest severity level that is considered a violation by {@link #failsOnError}.
+     */
+    private String violationSeverity = "error";
+
     private AuditListener listener;
 
     private boolean consoleOutput;
@@ -237,6 +242,20 @@ public class CheckstyleExecutorRequest {
 
     public CheckstyleExecutorRequest setFailsOnError(boolean failsOnError) {
         this.failsOnError = failsOnError;
+        return this;
+    }
+
+    public String getViolationSeverity() {
+        return violationSeverity;
+    }
+
+    /**
+     * @param violationSeverity the lowest severity level that is considered a violation by
+     *            {@link #isFailsOnError()}: <code>error</code>, <code>warning</code> or <code>info</code>
+     * @return this request
+     */
+    public CheckstyleExecutorRequest setViolationSeverity(String violationSeverity) {
+        this.violationSeverity = violationSeverity;
         return this;
     }
 

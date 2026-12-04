@@ -42,10 +42,12 @@ import com.puppycrawl.tools.checkstyle.ConfigurationLoader.IgnoredModulesOptions
 import com.puppycrawl.tools.checkstyle.DefaultConfiguration;
 import com.puppycrawl.tools.checkstyle.PackageNamesLoader;
 import com.puppycrawl.tools.checkstyle.PropertiesExpander;
+import com.puppycrawl.tools.checkstyle.api.AuditEvent;
 import com.puppycrawl.tools.checkstyle.api.AuditListener;
 import com.puppycrawl.tools.checkstyle.api.CheckstyleException;
 import com.puppycrawl.tools.checkstyle.api.Configuration;
 import com.puppycrawl.tools.checkstyle.api.Filter;
+import com.puppycrawl.tools.checkstyle.api.SeverityLevel;
 import com.puppycrawl.tools.checkstyle.filters.SuppressionFilter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.maven.artifact.Artifact;
@@ -88,6 +90,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         if (logger.isDebugEnabled()) {
             logger.debug("executeCheckstyle start headerLocation : " + request.getHeaderLocation());
         }
+
+        SeverityLevel violationSeverity = parseViolationSeverity(request.getViolationSeverity());
 
         MavenProject project = request.getProject();
 
@@ -191,22 +195,35 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
         checker.addListener(checkerListener);
 
+        ViolationCounter violationCounter = new ViolationCounter(violationSeverity);
+        checker.addListener(violationCounter);
+
         int nbErrors = checker.process(files);
 
         checker.destroy();
 
-        if (nbErrors > 0) {
+        int nbViolations = violationSeverity == SeverityLevel.ERROR ? nbErrors : violationCounter.getCount();
+        if (nbViolations > 0) {
             StringBuilder message = new StringBuilder("There ");
-            if (nbErrors == 1) {
+            if (nbViolations == 1) {
                 message.append("is");
             } else {
                 message.append("are");
             }
             message.append(" ");
-            message.append(nbErrors);
-            message.append(" error");
-            if (nbErrors != 1) {
+            message.append(nbViolations);
+            if (violationSeverity == SeverityLevel.ERROR) {
+                message.append(" error");
+            } else {
+                message.append(" violation");
+            }
+            if (nbViolations != 1) {
                 message.append("s");
+            }
+            if (violationSeverity != SeverityLevel.ERROR) {
+                message.append(" of severity ")
+                        .append(violationSeverity.getName())
+                        .append(" or higher");
             }
             message.append(" reported by Checkstyle");
             String version = getCheckstyleVersion();
@@ -229,6 +246,71 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         }
 
         return checkerListener.getResults();
+    }
+
+    /**
+     * Parses the lowest severity level that is considered a violation.
+     *
+     * @param violationSeverity <code>error</code>, <code>warning</code> or <code>info</code>; <code>null</code> means
+     *            <code>error</code>
+     * @return the severity level
+     * @throws CheckstyleExecutorException if the value is not a valid severity level
+     */
+    static SeverityLevel parseViolationSeverity(String violationSeverity) throws CheckstyleExecutorException {
+        if (violationSeverity == null || violationSeverity.trim().isEmpty()) {
+            return SeverityLevel.ERROR;
+        }
+        SeverityLevel level;
+        try {
+            level = SeverityLevel.getInstance(violationSeverity);
+        } catch (IllegalArgumentException e) {
+            level = null;
+        }
+        if (level == null || level == SeverityLevel.IGNORE) {
+            throw new CheckstyleExecutorException("Invalid violationSeverity '" + violationSeverity
+                    + "', valid values are 'error', 'warning' and 'info'.");
+        }
+        return level;
+    }
+
+    /**
+     * Counts the audit events that reach a given severity level.
+     */
+    private static final class ViolationCounter implements AuditListener {
+        private final SeverityLevel threshold;
+
+        private int count;
+
+        private ViolationCounter(SeverityLevel threshold) {
+            this.threshold = threshold;
+        }
+
+        int getCount() {
+            return count;
+        }
+
+        @Override
+        public void addError(AuditEvent event) {
+            SeverityLevel level = event.getSeverityLevel();
+            if (level != SeverityLevel.IGNORE && level.compareTo(threshold) >= 0) {
+                count++;
+            }
+        }
+
+        @Override
+        public void auditStarted(AuditEvent event) {}
+
+        @Override
+        public void auditFinished(AuditEvent event) {}
+
+        @Override
+        public void fileStarted(AuditEvent event) {}
+
+        @Override
+        public void fileFinished(AuditEvent event) {}
+
+        @Override
+        public void addException(AuditEvent event, Throwable throwable) {}
     }
 
     protected void addSourceDirectory(

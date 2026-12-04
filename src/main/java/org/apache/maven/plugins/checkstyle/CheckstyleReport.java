@@ -62,6 +62,7 @@ public class CheckstyleReport extends AbstractCheckstyleReport {
                 .setConsoleOutput(consoleOutput)
                 .setExcludes(excludes)
                 .setFailsOnError(failsOnError)
+                .setViolationSeverity(violationSeverity)
                 .setIncludes(includes)
                 .setResourceIncludes(resourceIncludes)
                 .setResourceExcludes(resourceExcludes)

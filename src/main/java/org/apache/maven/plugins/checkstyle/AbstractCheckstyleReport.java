@@ -107,9 +107,21 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
 
     /**
      * Specifies if the build should fail upon a violation.
+     * Which severities count as a violation is set by {@link #violationSeverity}.
      */
     @Parameter(defaultValue = "false")
     protected boolean failsOnError;
+
+    /**
+     * The lowest severity level that is considered a violation by {@link #failsOnError}.
+     * Valid values are "<code>error</code>", "<code>warning</code>" and "<code>info</code>".
+     * For instance, set it to "<code>warning</code>" to fail on the violations of <code>google_checks.xml</code>,
+     * whose checks all have the severity <code>warning</code>.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.violationSeverity", defaultValue = "error")
+    protected String violationSeverity = "error";
 
     /**
      * <p>
