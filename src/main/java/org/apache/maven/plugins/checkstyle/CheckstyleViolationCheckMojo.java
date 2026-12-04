@@ -167,6 +167,15 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private boolean logViolationCountToConsole;
 
     /**
+     * Print the absolute path of the file of each violation logged to the console, instead of its path relative to
+     * the base directory of the project. Many IDE terminals make absolute paths clickable.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.printAbsolutePaths", defaultValue = "false")
+    private boolean printAbsolutePaths;
+
+    /**
      * Specifies the location of the resources to be used for Checkstyle.
      *
      * @since 2.11
@@ -664,7 +673,10 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             if (eventType != XmlPullParser.START_TAG) {
                 continue;
             } else if ("file".equals(xpp.getName())) {
-                file = PathTool.getRelativeFilePath(basedir, xpp.getAttributeValue("", "name"));
+                String name = xpp.getAttributeValue("", "name");
+                file = printAbsolutePaths
+                        ? new File(name).getAbsolutePath()
+                        : PathTool.getRelativeFilePath(basedir, name);
                 continue;
             } else if (!"error".equals(xpp.getName())) {
                 continue;

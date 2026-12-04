@@ -140,6 +140,38 @@ public class CheckstyleViolationCheckScenarioTest {
                 execution.failure(MojoFailureException.class).getMessage());
     }
 
+    /** MCHECKSTYLE-422: by default, the file of a violation is logged relative to the base directory. */
+    @Basedir("/check-scenarios/check-fail")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testRelativePathsByDefault(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        String relativePath = "src" + File.separator + "main" + File.separator + "java" + File.separator + "org"
+                + File.separator + "MyClass.java";
+        assertTrue(
+                execution.output.contains("[ERROR] " + relativePath + ":["),
+                () -> "Missing the relative path in: " + execution.output);
+    }
+
+    /** MCHECKSTYLE-422: with printAbsolutePaths, the file of a violation is logged with its absolute path. */
+    @Basedir("/check-scenarios/check-fail")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "printAbsolutePaths", value = "true")
+    @Test
+    public void testPrintAbsolutePaths(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        String absolutePath = new File(project.getBasedir(), "src/main/java/org/MyClass.java").getAbsolutePath();
+        assertTrue(
+                execution.output.contains("[ERROR] " + absolutePath + ":["),
+                () -> "Missing the absolute path " + absolutePath + " in: " + execution.output);
+    }
+
     /** MCHECKSTYLE-371: violations within maxAllowedViolations pass and the log states the maximum. */
     @Basedir("/check-scenarios/MCHECKSTYLE-371")
     @InjectMojo(goal = "check", pom = "pom.xml")
