@@ -32,6 +32,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -160,6 +161,10 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
 
     /**
      * Output the detected violation count to the console.
+     * The count only includes the violations that reach {@link #violationSeverity} and are not ignored by
+     * {@link #violationIgnore}. It is followed by the number of violations per severity level, including the levels
+     * below {@link #violationSeverity}, e.g. "<code>You have 1 Checkstyle violation (error: 1, warning: 2, info: 0).
+     * </code>".
      *
      * @since 3.0.1
      */
@@ -629,8 +634,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             long violationCount = countViolations(violationsList);
             printViolations(violationsList);
 
-            String msg = "You have " + violationCount + " Checkstyle violation"
-                    + (violationCount > 1 || violationCount == 0 ? "s" : "") + ".";
+            String msg = violationCountMessage(violationCount, countBySeverity(violationsList));
 
             if (violationCount > maxAllowedViolations) {
                 if (failOnViolation) {
@@ -728,6 +732,61 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         }
 
         return countedViolations;
+    }
+
+    /**
+     * Counts the violations per severity level, whether they reach {@link #violationSeverity} or not.
+     * Violations ignored by {@link #violationIgnore} are not counted.
+     *
+     * @param violations the violations reported by Checkstyle
+     * @return the number of violations of the severity levels error, warning and info, in this order
+     */
+    private Map<String, Integer> countBySeverity(List<Violation> violations) {
+        List<RuleUtil.Matcher> ignores =
+                violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
+
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("error", 0);
+        counts.put("warning", 0);
+        counts.put("info", 0);
+        for (Violation violation : violations) {
+            if (counts.containsKey(violation.getSeverity()) && !ignore(ignores, violation.getSource())) {
+                counts.merge(violation.getSeverity(), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /**
+     * Builds the message with the number of violations, followed by the number of violations per severity level.
+     * If there are violations below {@link #violationSeverity}, the message says that they are not counted.
+     *
+     * @param violationCount the number of violations that reach {@link #violationSeverity}
+     * @param countsBySeverity the number of violations per severity level
+     * @return the message
+     */
+    private String violationCountMessage(long violationCount, Map<String, Integer> countsBySeverity) {
+        StringBuilder msg = new StringBuilder("You have ")
+                .append(violationCount)
+                .append(" Checkstyle violation")
+                .append(violationCount == 1 ? "" : "s")
+                .append(" (");
+        int notCounted = 0;
+        String separator = "";
+        for (Map.Entry<String, Integer> count : countsBySeverity.entrySet()) {
+            msg.append(separator).append(count.getKey()).append(": ").append(count.getValue());
+            separator = ", ";
+            if (!reachesViolationSeverity(count.getKey())) {
+                notCounted += count.getValue();
+            }
+        }
+        msg.append(").");
+        if (notCounted > 0) {
+            msg.append(" Violations of a severity below ")
+                    .append(violationSeverity)
+                    .append(" are not counted, see violationSeverity.");
+        }
+        return msg.toString();
     }
 
     private void printViolations(List<Violation> violations) {
