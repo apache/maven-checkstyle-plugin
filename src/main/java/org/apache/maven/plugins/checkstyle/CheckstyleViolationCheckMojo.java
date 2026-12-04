@@ -671,7 +671,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         int countedViolations = 0;
 
         for (Violation violation : violations) {
-            if (!isViolation(violation.getSeverity())) {
+            if (!reachesViolationSeverity(violation.getSeverity())) {
                 continue;
             }
 
@@ -700,7 +700,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
 
         violations.stream()
-                .filter(violation -> isViolation(violation.getSeverity()))
+                .filter(violation -> reachesViolationSeverity(violation.getSeverity()))
                 .filter(violation -> !ignore(ignores, violation.getSource()))
                 .forEach(violation -> {
                     final String message = String.format(
@@ -726,12 +726,14 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     }
 
     /**
-     * Checks if the given severity is considered a violation.
+     * Checks if the given severity is at least as severe as the configured {@link #violationSeverity},
+     * i.e. whether an entry with this severity is counted and reported as a violation.
      *
-     * @param severity the severity to check
-     * @return <code>true</code> if the given severity is a violation, otherwise <code>false</code>
+     * @param severity the severity of a Checkstyle result entry
+     * @return <code>true</code> if the severity reaches the configured violation severity, otherwise
+     *         <code>false</code>
      */
-    private boolean isViolation(String severity) {
+    private boolean reachesViolationSeverity(String severity) {
         if ("error".equals(severity)) {
             return "error".equals(violationSeverity)
                     || "warning".equals(violationSeverity)
