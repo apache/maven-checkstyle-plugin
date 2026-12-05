@@ -18,9 +18,6 @@
  */
 package org.apache.maven.plugins.checkstyle;
 
-import javax.inject.Inject;
-import javax.inject.Named;
-
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -35,7 +32,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
+import javax.inject.Inject;
+import javax.inject.Named;
 import com.puppycrawl.tools.checkstyle.DefaultLogger;
 import com.puppycrawl.tools.checkstyle.SarifLogger;
 import com.puppycrawl.tools.checkstyle.XMLLogger;
@@ -162,9 +160,10 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     /**
      * Output the detected violation count to the console.
      * The count only includes the violations that reach {@link #violationSeverity} and are not ignored by
-     * {@link #violationIgnore}. It is followed by the number of violations per severity level, including the levels
-     * below {@link #violationSeverity}, e.g. "<code>You have 1 Checkstyle violation (error: 1, warning: 2, info: 0).
-     * </code>".
+     * {@link #violationIgnore}. If there are any, it is followed by the number of violations per severity level that
+     * reaches {@link #violationSeverity}, e.g. "<code>You have 3 Checkstyle violations (error: 1, warning: 2).</code>".
+     * If there are violations below {@link #violationSeverity} or ignored, the message adds how many, e.g.
+     * "<code>In addition, there are 4 violations that are below the violationSeverity limit or ignored.</code>".
      *
      * @since 3.0.1
      */
@@ -634,7 +633,8 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             long violationCount = countViolations(violationsList);
             printViolations(violationsList);
 
-            String msg = violationCountMessage(violationCount, countBySeverity(violationsList));
+            String msg = violationCountMessage(
+                    violationCount, countBySeverity(violationsList), violationsList.size() - violationCount);
 
             if (violationCount > maxAllowedViolations) {
                 if (failOnViolation) {
@@ -735,20 +735,23 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     }
 
     /**
-     * Counts the violations per severity level, whether they reach {@link #violationSeverity} or not.
-     * Violations ignored by {@link #violationIgnore} are not counted.
+     * Counts the violations per severity level, for the severity levels that reach {@link #violationSeverity}.
+     * Violations below {@link #violationSeverity} or ignored by {@link #violationIgnore} are not counted.
      *
      * @param violations the violations reported by Checkstyle
-     * @return the number of violations of the severity levels error, warning and info, in this order
+     * @return the number of violations of the severity levels that reach {@link #violationSeverity}, in the order
+     *         error, warning, info
      */
     private Map<String, Integer> countBySeverity(List<Violation> violations) {
         List<RuleUtil.Matcher> ignores =
                 violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
 
         Map<String, Integer> counts = new LinkedHashMap<>();
-        counts.put("error", 0);
-        counts.put("warning", 0);
-        counts.put("info", 0);
+        for (String severity : new String[] {"error", "warning", "info"}) {
+            if (reachesViolationSeverity(severity)) {
+                counts.put(severity, 0);
+            }
+        }
         for (Violation violation : violations) {
             if (counts.containsKey(violation.getSeverity()) && !ignore(ignores, violation.getSource())) {
                 counts.merge(violation.getSeverity(), 1, Integer::sum);
@@ -758,33 +761,37 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     }
 
     /**
-     * Builds the message with the number of violations, followed by the number of violations per severity level.
-     * If there are violations below {@link #violationSeverity}, the message says that they are not counted.
+     * Builds the message with the number of violations. If there are any, it is followed by the number of violations
+     * per severity level that reaches {@link #violationSeverity}. If there are violations that are not counted,
+     * because they are below {@link #violationSeverity} or ignored by {@link #violationIgnore}, the message says how
+     * many.
      *
-     * @param violationCount the number of violations that reach {@link #violationSeverity}
-     * @param countsBySeverity the number of violations per severity level
+     * @param violationCount the number of violations that reach {@link #violationSeverity} and are not ignored
+     * @param countsBySeverity the number of counted violations per severity level
+     * @param notCounted the number of violations below {@link #violationSeverity} or ignored
      * @return the message
      */
-    private String violationCountMessage(long violationCount, Map<String, Integer> countsBySeverity) {
+    private String violationCountMessage(long violationCount, Map<String, Integer> countsBySeverity, long notCounted) {
         StringBuilder msg = new StringBuilder("You have ")
                 .append(violationCount)
                 .append(" Checkstyle violation")
-                .append(violationCount == 1 ? "" : "s")
-                .append(" (");
-        int notCounted = 0;
-        String separator = "";
-        for (Map.Entry<String, Integer> count : countsBySeverity.entrySet()) {
-            msg.append(separator).append(count.getKey()).append(": ").append(count.getValue());
-            separator = ", ";
-            if (!reachesViolationSeverity(count.getKey())) {
-                notCounted += count.getValue();
+                .append(violationCount == 1 ? "" : "s");
+        if (violationCount > 0) {
+            msg.append(" (");
+            String separator = "";
+            for (Map.Entry<String, Integer> count : countsBySeverity.entrySet()) {
+                msg.append(separator).append(count.getKey()).append(": ").append(count.getValue());
+                separator = ", ";
             }
+            msg.append(")");
         }
-        msg.append(").");
+        msg.append(".");
         if (notCounted > 0) {
-            msg.append(" Violations of a severity below ")
-                    .append(violationSeverity)
-                    .append(" are not counted, see violationSeverity.");
+            msg.append(" In addition, there ")
+                    .append(notCounted == 1 ? "is " : "are ")
+                    .append(notCounted)
+                    .append(notCounted == 1 ? " violation that is" : " violations that are")
+                    .append(" below the violationSeverity limit or ignored.");
         }
         return msg.toString();
     }
