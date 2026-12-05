@@ -347,7 +347,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     private boolean enableRulesSummary;
 
     /**
-     * Specifies if the Rules summary should also list the configured rules without any violation.
+     * Specifies if the Rules summary should also list the configured rules that are not violated.
      * Only used if <code>enableRulesSummary</code> is <code>true</code>.
      *
      * @since 3.6.1
