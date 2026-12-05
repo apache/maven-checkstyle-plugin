@@ -38,7 +38,6 @@ import org.apache.maven.execution.MavenSession;
 import org.apache.maven.internal.aether.DefaultRepositorySystemSessionFactory;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.plugin.MojoExecution;
-import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.FileUtils;
 import org.eclipse.aether.DefaultRepositorySystemSession;
@@ -50,7 +49,6 @@ import org.mockito.Mockito;
 import static org.apache.maven.api.plugin.testing.MojoExtension.setVariableValueToObject;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -154,15 +152,15 @@ public class CheckstyleReportScenarioTest {
         assertFalse(resultFileMentions("test.properties"));
     }
 
-    /** MCHECKSTYLE-193: control for the two tests above, the resource is checked and fails the build. */
+    /** MCHECKSTYLE-193: resources with violations still produce a report when failsOnError is enabled. */
     @Basedir("/report-scenarios/MCHECKSTYLE-193")
     @InjectMojo(goal = "checkstyle", pom = "pom.xml")
     @Test
-    public void testResourceIsCheckedByDefault(CheckstyleReport mojo) {
-        MojoExecutionException failure = assertThrows(MojoExecutionException.class, mojo::execute);
-        assertTrue(
-                failure.getCause().getCause().getMessage().contains("There is 1 error reported by Checkstyle"),
-                () -> "Unexpected failure: " + failure.getCause().getCause());
+    public void testResourceIsCheckedByDefault(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertReportGenerated(mojo);
+        assertTrue(resultFileMentions("test.properties"));
     }
 
     /** MCHECKSTYLE-222: a project with resources only gets a report. */

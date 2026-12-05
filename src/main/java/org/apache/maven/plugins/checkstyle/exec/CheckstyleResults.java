@@ -38,6 +38,12 @@ public class CheckstyleResults {
 
     private Configuration configuration;
 
+    /**
+     * Summary of Checkstyle violations that should fail the check goal, or {@code null} when
+     * {@code failsOnError} is disabled or there are no violations.
+     */
+    private String failsOnErrorViolationMessage;
+
     public CheckstyleResults() {
         files = new HashMap<>();
     }
@@ -117,5 +123,23 @@ public class CheckstyleResults {
 
     public void setConfiguration(Configuration configuration) {
         this.configuration = configuration;
+    }
+
+    /**
+     * Returns the Checkstyle violation summary recorded when the check goal should fail the build.
+     *
+     * @return the violation summary, or {@code null} when there is no fails-on-error violation
+     */
+    public String getFailsOnErrorViolationMessage() {
+        return failsOnErrorViolationMessage;
+    }
+
+    /**
+     * Records the Checkstyle violation summary for the check goal to turn into a build failure.
+     *
+     * @param failsOnErrorViolationMessage the violation summary, or {@code null} when none exists
+     */
+    public void setFailsOnErrorViolationMessage(String failsOnErrorViolationMessage) {
+        this.failsOnErrorViolationMessage = failsOnErrorViolationMessage;
     }
 }
