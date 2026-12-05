@@ -295,6 +295,17 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private String suppressionsLocation;
 
     /**
+     * Specifies if a missing suppressions file is allowed. If <code>true</code> and the file configured with
+     * <code>suppressionsLocation</code> cannot be found, the plugin runs Checkstyle without suppressions instead of
+     * failing. This allows, for example, to configure the suppressions in a parent POM for child projects of which
+     * only some contain a suppressions file.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.suppressions.file.optional", defaultValue = "false")
+    private boolean suppressionFileOptional;
+
+    /**
      * The file encoding to use when reading the source files. If the property <code>project.build.sourceEncoding</code>
      * is not set, the platform default encoding is used. <strong>Note:</strong> This parameter always overrides the
      * property <code>charset</code> from Checkstyle's <code>TreeWalker</code> module.
@@ -588,6 +599,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                         .setResources(resources)
                         .setTestResources(testResources)
                         .setSuppressionsLocation(suppressionsLocation)
+                        .setSuppressionFileOptional(suppressionFileOptional)
                         .setTestSourceDirectories(getTestSourceDirectories())
                         .setConfigLocation(effectiveConfigLocation)
                         .setConfigurationArtifacts(collectArtifacts("config"))

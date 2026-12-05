@@ -57,6 +57,8 @@ public class CheckstyleExecutorRequest {
 
     private String suppressionsLocation;
 
+    private boolean suppressionFileOptional;
+
     private boolean includeTestSourceDirectory;
 
     private Collection<File> testSourceDirectories;
@@ -183,6 +185,15 @@ public class CheckstyleExecutorRequest {
 
     public CheckstyleExecutorRequest setSuppressionsLocation(String suppressionsLocation) {
         this.suppressionsLocation = suppressionsLocation;
+        return this;
+    }
+
+    public boolean isSuppressionFileOptional() {
+        return suppressionFileOptional;
+    }
+
+    public CheckstyleExecutorRequest setSuppressionFileOptional(boolean suppressionFileOptional) {
+        this.suppressionFileOptional = suppressionFileOptional;
         return this;
     }
 

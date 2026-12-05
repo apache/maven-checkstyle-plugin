@@ -327,6 +327,17 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     protected String suppressionsLocation;
 
     /**
+     * Specifies if a missing suppressions file is allowed. If <code>true</code> and the file configured with
+     * <code>suppressionsLocation</code> cannot be found, the plugin runs Checkstyle without suppressions instead of
+     * failing. This allows, for example, to configure the suppressions in a parent POM for child projects of which
+     * only some contain a suppressions file.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.suppressions.file.optional", defaultValue = "false")
+    protected boolean suppressionFileOptional;
+
+    /**
      * If <code>null</code>, the Checkstyle plugin will display violations on stdout.
      * Otherwise, a text file will be created with the violations.
      */

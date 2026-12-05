@@ -71,6 +71,7 @@ public class CheckstyleAggregateReport extends AbstractCheckstyleReport {
                 .setResources(resources)
                 .setTestResources(testResources)
                 .setSuppressionsLocation(suppressionsLocation)
+                .setSuppressionFileOptional(suppressionFileOptional)
                 .setTestSourceDirectories(getTestSourceDirectories())
                 .setPropertyExpansion(propertyExpansion)
                 .setHeaderLocation(headerLocation)

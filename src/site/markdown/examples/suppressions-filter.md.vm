@@ -75,3 +75,13 @@ Example: `pom.xml` - This configuration specifies the suppressions filter for Ch
 The plugin applies the suppressions file itself, so `checkstyle.xml` needs no `SuppressionFilter` module.
 The plugin also passes the path of the file to Checkstyle in the `checkstyle.suppressions.file` property.
 If your Checkstyle configuration refers to the file under another property name, set that name with the `suppressionsFileExpression` parameter.
+
+If the suppressions file may be missing, for example because the configuration is inherited from a parent POM and only some projects contain a suppressions file, set `suppressionFileOptional` to `true`.
+The plugin then runs Checkstyle without suppressions instead of failing when it cannot find the file, and logs this on debug level.
+
+```xml
+<configuration>
+  <suppressionsLocation>checkstyle-suppressions.xml</suppressionsLocation>
+  <suppressionFileOptional>true</suppressionFileOptional>
+</configuration>
+```

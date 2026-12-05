@@ -112,6 +112,47 @@ public class CheckstyleReportScenarioTest {
         assertReportGenerated(mojo);
     }
 
+    /** MCHECKSTYLE-362: by default, a missing suppressions file fails the report. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-362")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "suppressionsLocation", value = "missing-suppressions.xml")
+    @Test
+    public void testMissingSuppressionsFile(CheckstyleReport mojo) {
+        MojoExecutionException failure = assertThrows(MojoExecutionException.class, mojo::execute);
+
+        StringBuilder causes = new StringBuilder();
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            causes.append(t.getMessage()).append('\n');
+        }
+        assertTrue(
+                causes.toString().contains("Unable to find suppressions file at location: missing-suppressions.xml"),
+                () -> "Unexpected failure: " + causes);
+    }
+
+    /** MCHECKSTYLE-362: a missing optional suppressions file is logged, the report is generated without it. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-362")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "suppressionsLocation", value = "missing-suppressions.xml")
+    @MojoParameter(name = "suppressionFileOptional", value = "true")
+    @Test
+    public void testMissingOptionalSuppressionsFile(CheckstyleReport mojo) throws Exception {
+        try (StandardErrorCapture err = new StandardErrorCapture()) {
+            mojo.execute();
+
+            assertTrue(
+                    err.text()
+                            .contains("Unable to find suppressions file at location: missing-suppressions.xml. This"
+                                    + " does not fail the build because suppressionFileOptional is enabled."),
+                    () -> "Missing the debug message in: " + err.text());
+        }
+        assertReportGenerated(mojo);
+        // the violation is not suppressed
+        String html = new String(
+                Files.readAllBytes(new File(mojo.getReportOutputDirectory(), mojo.getOutputPath() + ".html").toPath()),
+                StandardCharsets.UTF_8);
+        assertTrue(html.contains(">FileTabCharacter<"), () -> "The violation is missing: " + html);
+    }
+
     /** MCHECKSTYLE-173: a configuration that sets the charset of the Checker is accepted. */
     @Basedir("/report-scenarios/MCHECKSTYLE-173-with-charset")
     @InjectMojo(goal = "checkstyle", pom = "pom.xml")

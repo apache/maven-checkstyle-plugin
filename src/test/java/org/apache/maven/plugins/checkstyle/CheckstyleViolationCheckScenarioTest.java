@@ -385,6 +385,74 @@ public class CheckstyleViolationCheckScenarioTest {
                 () -> "Unexpected cause: " + failure.getCause().getMessage());
     }
 
+    /** MCHECKSTYLE-362: by default, a missing suppressions file fails the build. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-362")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "suppressionsLocation", value = "missing-suppressions.xml")
+    @Test
+    public void testMissingSuppressionsFile(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        MojoExecutionException failure = execution.failure(MojoExecutionException.class);
+        assertTrue(
+                causes(failure).contains("Unable to find suppressions file at location: missing-suppressions.xml"),
+                () -> "Unexpected failure: " + causes(failure));
+    }
+
+    /** MCHECKSTYLE-362: a missing optional suppressions file is logged, Checkstyle runs without suppressions. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-362")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "suppressionsLocation", value = "missing-suppressions.xml")
+    @MojoParameter(name = "suppressionFileOptional", value = "true")
+    @Test
+    public void testMissingOptionalSuppressionsFile(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        // the violation is not suppressed
+        assertEquals(
+                "You have 1 Checkstyle violation.",
+                execution.failure(MojoFailureException.class).getMessage());
+        // logged once, although the suppressions file is resolved twice
+        assertEquals(
+                1,
+                count(
+                        execution.output,
+                        "DEBUG org.apache.maven.plugins.checkstyle.exec.DefaultCheckstyleExecutor - Unable to find"
+                                + " suppressions file at location: missing-suppressions.xml. This does not fail the"
+                                + " build because suppressionFileOptional is enabled."),
+                () -> "Not logged once: " + execution.output);
+    }
+
+    /** MCHECKSTYLE-362: an existing optional suppressions file is used. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-362")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "suppressionsLocation", value = "${basedir}/suppressions.xml")
+    @MojoParameter(name = "suppressionFileOptional", value = "true")
+    @Test
+    public void testExistingOptionalSuppressionsFile(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, () -> "The violation is not suppressed: " + execution.failure);
+        assertFalse(
+                execution.output.contains("Unable to find suppressions file"),
+                () -> "Unexpected debug message in: " + execution.output);
+    }
+
+    /** The messages of an exception and its causes. */
+    private static String causes(Throwable failure) {
+        StringBuilder messages = new StringBuilder();
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            messages.append(t.getMessage()).append('\n');
+        }
+        return messages.toString();
+    }
+
     /** MCHECKSTYLE-337: the plain output file lists the violations. */
     @Basedir("/check-scenarios/MCHECKSTYLE-337")
     @InjectMojo(goal = "check", pom = "pom.xml")

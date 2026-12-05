@@ -105,7 +105,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             throw new CheckstyleExecutorException("Error getting files to process", e);
         }
 
-        final String suppressionsFilePath = getSuppressionsFilePath(request);
+        final String suppressionsFilePath = getSuppressionsFilePath(request, true);
         Filter suppressionFilter = createSuppressionFilter(suppressionsFilePath);
 
         Checker checker = new Checker();
@@ -427,7 +427,9 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             throw new CheckstyleExecutorException("Failed to get overriding properties", e);
         }
         if (request.getSuppressionsFileExpression() != null) {
-            String suppressionsFilePath = getSuppressionsFilePath(request);
+            // the suppressions file was already resolved for the suppression filter, which logged a missing optional
+            // suppressions file: do not log it twice
+            String suppressionsFilePath = getSuppressionsFilePath(request, false);
 
             if (suppressionsFilePath != null) {
                 p.setProperty(request.getSuppressionsFileExpression(), suppressionsFilePath);
@@ -614,7 +616,20 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         return suppressionFilter;
     }
 
-    private String getSuppressionsFilePath(final CheckstyleExecutorRequest request) throws CheckstyleExecutorException {
+    /**
+     * Resolve the configured suppressions location to the absolute path of the suppressions file.
+     *
+     * @param request the executor request
+     * @param logMissingOptionalFile whether to log that an optional suppressions file is missing. The file is
+     *         resolved twice per execution, for the suppression filter and for the property named by
+     *         <code>suppressionsFileExpression</code>: this parameter prevents logging the same message twice.
+     * @return the absolute path to the suppressions file, or {@code null} if none is configured, or if the
+     *         configured one cannot be found and is optional
+     * @throws CheckstyleExecutorException if the suppressions file cannot be found and is not optional, or if it
+     *         cannot be processed
+     */
+    private String getSuppressionsFilePath(final CheckstyleExecutorRequest request, boolean logMissingOptionalFile)
+            throws CheckstyleExecutorException {
         final String suppressionsLocation = request.getSuppressionsLocation();
         if (suppressionsLocation == null || suppressionsLocation.isEmpty()) {
             return null;
@@ -624,6 +639,14 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             File suppressionsFile = locator.getResourceAsFile(suppressionsLocation, "checkstyle-suppressions.xml");
             return suppressionsFile == null ? null : suppressionsFile.getAbsolutePath();
         } catch (ResourceNotFoundException e) {
+            if (request.isSuppressionFileOptional()) {
+                // run Checkstyle without suppressions
+                if (logMissingOptionalFile) {
+                    logger.debug("Unable to find suppressions file at location: " + suppressionsLocation
+                            + ". This does not fail the build because suppressionFileOptional is enabled.");
+                }
+                return null;
+            }
             throw new CheckstyleExecutorException(
                     "Unable to find suppressions file at location: " + suppressionsLocation, e);
         } catch (FileResourceCreationException e) {
