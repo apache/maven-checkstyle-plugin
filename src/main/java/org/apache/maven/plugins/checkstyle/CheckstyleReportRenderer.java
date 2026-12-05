@@ -42,7 +42,6 @@ import org.codehaus.plexus.i18n.I18N;
  * Generate a report based on CheckstyleResults.
  */
 public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
-    private static final int NO_TEXT = 0;
     private static final int TEXT_SIMPLE = 1;
     private static final int TEXT_TITLE = 2;
     private static final int TEXT_ABBREV = 3;
@@ -245,8 +244,8 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         // column 2: Rule name + configured attributes
         sink.tableCell();
         if (!"extension".equals(category)) {
-            sink.link(
-                    "https://checkstyle.org/checks/" + category + "/" + ruleName.toLowerCase(Locale.ENGLISH) + ".html");
+            sink.link("https://checkstyle.org/checks/" + category + "/"
+                    + RuleUtil.getName(ruleName).toLowerCase(Locale.ENGLISH) + ".html");
             sink.text(ruleName);
             sink.link_();
         } else {
@@ -314,7 +313,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         // Grab the severity from the rule configuration, this time use error as default value
         // Also pass along all parent configurations, so that we can try to find the severity there
         String severity = getConfigProperty(checkerConfig, parentConfiguration, "severity", "error");
-        iconSeverity(severity, TEXT_SIMPLE);
+        severityText(severity, TEXT_SIMPLE);
         sink.tableCell_();
 
         sink.tableRow_();
@@ -373,15 +372,15 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         sink.tableHeaderCell_();
 
         sink.tableHeaderCell();
-        iconSeverity("info", TEXT_TITLE);
+        severityText("info", TEXT_TITLE);
         sink.tableHeaderCell_();
 
         sink.tableHeaderCell();
-        iconSeverity("warning", TEXT_TITLE);
+        severityText("warning", TEXT_TITLE);
         sink.tableHeaderCell_();
 
         sink.tableHeaderCell();
-        iconSeverity("error", TEXT_TITLE);
+        severityText("error", TEXT_TITLE);
         sink.tableHeaderCell_();
         sink.tableRow_();
 
@@ -411,19 +410,19 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         sink.text(getI18nString("file"));
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        iconSeverity("info", TEXT_ABBREV);
+        severityText("info", TEXT_ABBREV);
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        iconSeverity("warning", TEXT_ABBREV);
+        severityText("warning", TEXT_ABBREV);
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        iconSeverity("error", TEXT_ABBREV);
+        severityText("error", TEXT_ABBREV);
         sink.tableHeaderCell_();
         sink.tableRow_();
 
         // Sort the files before writing them to the report
         List<String> fileList = new ArrayList<>(results.getFiles().keySet());
-        Collections.sort(fileList);
+        fileList.sort(null);
 
         for (String filename : fileList) {
             List<AuditEvent> violations = results.getFileViolations(filename);
@@ -465,7 +464,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
 
         // Sort the files before writing their details to the report
         List<String> fileList = new ArrayList<>(results.getFiles().keySet());
-        Collections.sort(fileList);
+        fileList.sort(null);
 
         for (String file : fileList) {
             List<AuditEvent> violations = results.getFileViolations(file);
@@ -504,7 +503,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             sink.tableRow();
 
             sink.tableCell();
-            iconSeverity(level.getName(), TEXT_SIMPLE);
+            severityText(level.getName(), TEXT_SIMPLE);
             sink.tableCell_();
 
             sink.tableCell();
@@ -566,30 +565,24 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     }
 
     /**
-     * Render an icon of given level with associated text.
+     * Render the name of the given severity level as text, without the site skin's severity images.
      *
      * @param level one of <code>INFO</code>, <code>WARNING</code> or <code>ERROR</code> constants
-     * @param textType one of <code>NO_TEXT</code>, <code>TEXT_SIMPLE</code>, <code>TEXT_TITLE</code> or
-     * <code>TEXT_ABBREV</code> constants
+     * @param textType one of <code>TEXT_SIMPLE</code>, <code>TEXT_TITLE</code> or <code>TEXT_ABBREV</code> constants
      */
-    private void iconSeverity(String level, int textType) {
-        sink.figureGraphics("images/icon_" + level + "_sml.gif");
-
-        if (textType > NO_TEXT) {
-            sink.nonBreakingSpace();
-            String suffix;
-            switch (textType) {
-                case TEXT_TITLE:
-                    suffix = "s";
-                    break;
-                case TEXT_ABBREV:
-                    suffix = "s.abbrev";
-                    break;
-                default:
-                    suffix = "";
-            }
-            sink.text(getI18nString(level + suffix));
+    private void severityText(String level, int textType) {
+        String suffix;
+        switch (textType) {
+            case TEXT_TITLE:
+                suffix = "s";
+                break;
+            case TEXT_ABBREV:
+                suffix = "s.abbrev";
+                break;
+            default:
+                suffix = "";
         }
+        sink.text(getI18nString(level + suffix));
     }
 
     /**
@@ -600,7 +593,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     private String getCheckstyleVersion() {
         Package checkstyleApiPackage = Configuration.class.getPackage();
 
-        return (checkstyleApiPackage == null) ? null : checkstyleApiPackage.getImplementationVersion();
+        return checkstyleApiPackage == null ? null : checkstyleApiPackage.getImplementationVersion();
     }
 
     private List<ConfReference> sortConfiguration(CheckstyleResults results) {
@@ -608,7 +601,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
 
         sortConfiguration(result, checkstyleConfig, null, results);
 
-        Collections.sort(result);
+        result.sort(null);
 
         return result;
     }
@@ -630,13 +623,16 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
                 // it breaks our rule aggregate section entirely.  The counts are off but this is
                 // not appropriate fix location per MCHECKSTYLE-365.
                 String configSeverity = getConfigProperty(childConfig, null, "severity", null);
+                // the configured name may be a fully qualified class name or end with "Check", the rule name of an
+                // event never does: compare both the same way
+                String ruleNameToMatch = RuleUtil.getName(ruleName);
 
                 // count rule violations
                 long violations = 0;
                 AuditEvent lastMatchedEvent = null;
                 for (List<AuditEvent> errors : results.getFiles().values()) {
                     for (AuditEvent event : errors) {
-                        if (matchRule(event, ruleName, fixedmessage, configSeverity)) {
+                        if (matchRule(event, ruleNameToMatch, fixedmessage, configSeverity)) {
                             lastMatchedEvent = event;
                             violations++;
                         }
@@ -679,7 +675,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             if (compare == 0) {
                 compare = configuration.getName().compareTo(o.configuration.getName());
             }
-            return (compare == 0) ? (o.count - count) : compare;
+            return compare == 0 ? (o.count - count) : compare;
         }
     }
 

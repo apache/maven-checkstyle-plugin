@@ -1,5 +1,5 @@
 ---
-title: Using a Custom Checkstyle Checker Configuration
+title: Custom Checkstyle Checker Configuration
 author: 
   - 2015-05-01
 ---
@@ -23,11 +23,14 @@ specific language governing permissions and limitations
 under the License.
 -->
 
-# Using a Custom Checkstyle Checker Configuration
+<a id="Using_a_Custom_Checkstyle_Checker_Configuration"></a>
 
-A custom [Checker configuration xml file](https://checkstyle.org/config.html#Checker) can be defined and then referenced via a URL, File, or build classpath resource reference.
+# Custom Checkstyle Checker Configuration
 
-To reference a custom Checkstyle Checker configuration, use the `configLocation` parameter.
+You can define a custom [Checker configuration xml file](https://checkstyle.org/config.html#Checker).
+You can reference it through a URL, a file, or a build classpath resource.
+
+Use the `configLocation` parameter to reference a custom Checkstyle Checker configuration.
 
 ```xml
 <project>
@@ -48,9 +51,13 @@ To reference a custom Checkstyle Checker configuration, use the `configLocation`
 </project>
 ```
 
-This example causes the Checkstyle Plugin to check for a File named `checkstyle.xml` or a resource named `checkstyle.xml` within the compile scope of the dependencies or build extensions classpath.
+With this example, the plugin looks for `checkstyle.xml` in these places:
 
-There are 2 predefined Checkstyle configuration definitions that ship with the Checkstyle Plugin, the Sun Microsystems Definition is selected by default.
+- as a file, relative to the project directory or to the directory of a parent project;
+- as a URL;
+- as a resource on the plugin classpath, for example in a JAR that you add as a plugin dependency, as the [multimodule example](./multi-module-config.html) shows.
 
-- **sun_checks.xml** - Sun Microsystems Definition (default).
-- **google_checks.xml** - Google Definition.
+Two predefined configurations ship with Checkstyle, and the plugin uses the Sun one by default:
+
+- `sun_checks.xml`: [Sun code conventions](https://checkstyle.org/sun_style.html) (default).
+- `google_checks.xml`: [Google Java Style](https://checkstyle.org/google_style.html).

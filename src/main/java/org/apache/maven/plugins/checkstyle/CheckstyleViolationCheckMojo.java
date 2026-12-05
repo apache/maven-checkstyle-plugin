@@ -30,6 +30,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,7 @@ import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.configuration.PlexusConfiguration;
 import org.codehaus.plexus.util.FileUtils;
 import org.codehaus.plexus.util.PathTool;
+import org.codehaus.plexus.util.StringUtils;
 import org.codehaus.plexus.util.xml.pull.MXParser;
 import org.codehaus.plexus.util.xml.pull.XmlPullParser;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
@@ -164,6 +166,15 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      */
     @Parameter(property = "checkstyle.logViolationCount", defaultValue = "true")
     private boolean logViolationCountToConsole;
+
+    /**
+     * Print the absolute path of the file of each violation logged to the console, instead of its path relative to
+     * the base directory of the project. Many IDE terminals make absolute paths clickable.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.printAbsolutePaths", defaultValue = "false")
+    private boolean printAbsolutePaths;
 
     /**
      * Specifies the location of the resources to be used for Checkstyle.
@@ -320,21 +331,34 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private File useFile;
 
     /**
-     * Specifies the names filter of the source files to be excluded for
-     * Checkstyle.
+     * Specifies the names filter of the source files to be excluded for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched in the same way as <code>includes</code>: against the path of a file relative
+     * to the source directory it was found in, for example <code>org/example/generated/**</code>. Several patterns can
+     * be given, separated by commas.
      */
     @Parameter(property = "checkstyle.excludes")
     private String excludes;
 
     /**
      * Specifies the names filter of the source files to be used for Checkstyle.
+     * <p>
+     * Ant-style patterns, applied to every source directory (and test source directory, if
+     * <code>includeTestSourceDirectory</code> is enabled).
+     * The patterns are matched against the path of a file relative to the source directory it was found in
+     * (for example <code>org/example/Foo.java</code> below <code>src/main/java</code>), not relative to the project
+     * base directory, so a pattern like <code>src/**&#47;*.java</code> matches nothing. Several patterns can be given,
+     * separated by commas.
+     * To skip generated sources, use <code>excludeGeneratedSources</code> instead of narrowing the includes.
      */
     @Parameter(property = "checkstyle.includes", defaultValue = JAVA_FILES, required = true)
     private String includes;
 
     /**
-     * Specifies the names filter of the files to be excluded for
-     * Checkstyle when checking resources.
+     * Specifies the names filter of the resource files to be excluded for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched in the same way as <code>resourceIncludes</code>: against the path of a file
+     * relative to the resource directory it was found in. Several patterns can be given, separated by commas.
      *
      * @since 2.11
      */
@@ -342,7 +366,11 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private String resourceExcludes;
 
     /**
-     * Specifies the names filter of the files to be used for Checkstyle when checking resources.
+     * Specifies the names filter of the resource files to be used for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched against the path of a file relative to the resource directory it was found in
+     * (for example <code>messages/labels.properties</code> below <code>src/main/resources</code>), not relative to
+     * the project base directory. Several patterns can be given, separated by commas.
      *
      * @since 2.11
      */
@@ -505,6 +533,15 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         checkDeprecatedParameterUsage(sourceDirectory, "sourceDirectory", "sourceDirectories");
         checkDeprecatedParameterUsage(testSourceDirectory, "testSourceDirectory", "testSourceDirectories");
         if (skip) {
+            getLog().debug("Skipping Checkstyle execution because property checkstyle.skip is set.");
+            return;
+        }
+
+        if (!skipExec
+                && "pom".equalsIgnoreCase(project.getPackaging())
+                && project.getModules().isEmpty()
+                && !hasFilesToProcess()) {
+            getLog().debug("No files to process. Skipping Checkstyle execution.");
             return;
         }
 
@@ -564,7 +601,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                         .setPropertiesLocation(propertiesLocation)
                         .setOmitIgnoredModules(omitIgnoredModules);
                 CheckstyleResults results = checkstyleExecutor.executeCheckstyle(request);
-                if (results.getFailsOnErrorViolationMessage() != null) {
+                if (results != null && results.getFailsOnErrorViolationMessage() != null) {
                     throw new MojoFailureException(results.getFailsOnErrorViolationMessage());
                 }
 
@@ -597,7 +634,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             printViolations(violationsList);
 
             String msg = "You have " + violationCount + " Checkstyle violation"
-                    + ((violationCount > 1 || violationCount == 0) ? "s" : "") + ".";
+                    + (violationCount > 1 || violationCount == 0 ? "s" : "") + ".";
 
             if (violationCount > maxAllowedViolations) {
                 if (failOnViolation) {
@@ -640,7 +677,10 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             if (eventType != XmlPullParser.START_TAG) {
                 continue;
             } else if ("file".equals(xpp.getName())) {
-                file = PathTool.getRelativeFilePath(basedir, xpp.getAttributeValue("", "name"));
+                String name = xpp.getAttributeValue("", "name");
+                file = printAbsolutePaths
+                        ? new File(name).getAbsolutePath()
+                        : PathTool.getRelativeFilePath(basedir, name);
                 continue;
             } else if (!"error".equals(xpp.getName())) {
                 continue;
@@ -674,7 +714,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         int countedViolations = 0;
 
         for (Violation violation : violations) {
-            if (!isViolation(violation.getSeverity())) {
+            if (!reachesViolationSeverity(violation.getSeverity())) {
                 continue;
             }
 
@@ -687,8 +727,8 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         }
 
         if (ignored > 0) {
-            getLog().info("Ignored " + ignored + " error" + ((ignored > 1L) ? "s" : "") + ", " + countedViolations
-                    + " violation" + ((countedViolations > 1) ? "s" : "") + " remaining.");
+            getLog().info("Ignored " + ignored + " error" + (ignored > 1L ? "s" : "") + ", " + countedViolations
+                    + " violation" + (countedViolations > 1 ? "s" : "") + " remaining.");
         }
 
         return countedViolations;
@@ -703,14 +743,14 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
 
         violations.stream()
-                .filter(violation -> isViolation(violation.getSeverity()))
+                .filter(violation -> reachesViolationSeverity(violation.getSeverity()))
                 .filter(violation -> !ignore(ignores, violation.getSource()))
                 .forEach(violation -> {
                     final String message = String.format(
                             "%s:[%s%s] (%s) %s: %s",
                             violation.getFile(),
                             violation.getLine(),
-                            (Violation.NO_COLUMN.equals(violation.getColumn())) ? "" : (',' + violation.getColumn()),
+                            Violation.NO_COLUMN.equals(violation.getColumn()) ? "" : (',' + violation.getColumn()),
                             violation.getCategory(),
                             violation.getRuleName(),
                             violation.getMessage());
@@ -729,12 +769,14 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     }
 
     /**
-     * Checks if the given severity is considered a violation.
+     * Checks if the given severity is at least as severe as the configured {@link #violationSeverity},
+     * i.e. whether an entry with this severity is counted and reported as a violation.
      *
-     * @param severity the severity to check
-     * @return <code>true</code> if the given severity is a violation, otherwise <code>false</code>
+     * @param severity the severity of a Checkstyle result entry
+     * @return <code>true</code> if the severity reaches the configured violation severity, otherwise
+     *         <code>false</code>
      */
-    private boolean isViolation(String severity) {
+    private boolean reachesViolationSeverity(String severity) {
         if ("error".equals(severity)) {
             return "error".equals(violationSeverity)
                     || "warning".equals(violationSeverity)
@@ -884,6 +926,64 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             testSourceDirs.add(FileUtils.resolveFile(project.getBasedir(), testSourceDir));
         }
         return testSourceDirs;
+    }
+
+    private boolean hasFilesToProcess() throws MojoExecutionException {
+        try {
+            if (hasFiles(getSourceDirectories())) {
+                return true;
+            }
+            if (includeTestSourceDirectory && hasFiles(getTestSourceDirectories())) {
+                return true;
+            }
+            return (includeResources && hasResourceFiles(resources))
+                    || (includeTestResources && hasResourceFiles(testResources));
+        } catch (IOException e) {
+            getLog().debug("Failed to determine whether files are available to process", e);
+            return true;
+        }
+    }
+
+    private boolean hasFiles(Collection<File> directories) throws IOException {
+        for (File directory : directories) {
+            if (directory.isDirectory()
+                    && !FileUtils.getFiles(directory, includes, excludes).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasResourceFiles(List<Resource> resourceList) throws IOException {
+        if (resourceList == null) {
+            return false;
+        }
+        for (Resource resource : resourceList) {
+            if (resource.getDirectory() != null) {
+                File directory = new File(resource.getDirectory());
+                if (directory.isDirectory()) {
+                    String includes = resourceIncludes;
+                    String excludes = resourceExcludes;
+                    // Match DefaultCheckstyleExecutor's project-root resource filtering (MCHECKSTYLE-214).
+                    if (directory.equals(project.getBasedir())) {
+                        String additionalIncludes =
+                                StringUtils.join(resource.getIncludes().iterator(), ",");
+                        includes = includes == null || includes.isEmpty()
+                                ? additionalIncludes
+                                : includes + "," + additionalIncludes;
+                        String additionalExcludes =
+                                StringUtils.join(resource.getExcludes().iterator(), ",");
+                        excludes = excludes == null || excludes.isEmpty()
+                                ? additionalExcludes
+                                : excludes + "," + additionalExcludes;
+                    }
+                    if (!FileUtils.getFiles(directory, includes, excludes).isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private List<String> filterBuildTarget(List<String> sourceDirectories) {
