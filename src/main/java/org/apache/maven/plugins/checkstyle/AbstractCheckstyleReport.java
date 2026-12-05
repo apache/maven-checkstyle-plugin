@@ -347,6 +347,15 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     private boolean enableRulesSummary;
 
     /**
+     * Specifies if the Rules summary should also list the configured rules without any violation.
+     * Only used if <code>enableRulesSummary</code> is <code>true</code>.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.show.rules.without.violation", defaultValue = "false")
+    private boolean showRulesWithoutViolation;
+
+    /**
      * Specifies if the Severity summary should be enabled or not.
      */
     @Parameter(property = "checkstyle.enable.severity.summary", defaultValue = "true")
@@ -565,6 +574,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
                     linkXRef ? constructXrefLocation(xrefTestLocation, true) : null,
                     linkXRef ? getTestSourceDirectories() : Collections.emptyList(),
                     enableRulesSummary,
+                    showRulesWithoutViolation,
                     enableSeveritySummary,
                     enableFilesSummary,
                     results);
