@@ -229,6 +229,39 @@ public class CheckstyleReportScenarioTest {
         assertEquals(3, count(html, ">RegexpSingleline<"), () -> "Unexpected report: " + html);
     }
 
+    /** MCHECKSTYLE-312: the rules section lists custom checks and checks configured by their class name. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-312")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testRulesSectionWithCustomChecks(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = new String(
+                Files.readAllBytes(new File(mojo.getReportOutputDirectory(), mojo.getOutputPath() + ".html").toPath()),
+                StandardCharsets.UTF_8);
+        String rules = rulesSection(html);
+        // custom check configured twice by its fully qualified class name, once per severity
+        assertEquals(
+                2,
+                count(rules, "<td>org.apache.maven.plugins.checkstyle.custom.ForbiddenWordCheck"),
+                () -> "Custom check is missing in the rules section: " + rules);
+        assertTrue(rules.contains("&quot;ALPHA&quot;"), () -> "Property is missing in the rules section: " + rules);
+        assertTrue(rules.contains("&quot;BETA&quot;"), () -> "Property is missing in the rules section: " + rules);
+        // Checkstyle check configured with the Check suffix links to its documentation
+        assertTrue(
+                rules.contains("href=\"https://checkstyle.org/checks/whitespace/filetabcharacter.html\""),
+                () -> "Checkstyle check with suffix is missing in the rules section: " + rules);
+        assertEquals(3, count(rules, "<td>1</td>"), () -> "Each rule has one violation: " + rules);
+    }
+
+    /** The rules section of the report: from its heading to the next section. */
+    private static String rulesSection(String html) {
+        int start = html.indexOf("<h2>Rules</h2>");
+        assertTrue(start >= 0, () -> "No rules section in: " + html);
+        int end = html.indexOf("</section>", start);
+        return html.substring(start, end < 0 ? html.length() : end);
+    }
+
     /** checkstyle-goal: the files of the execution are written and the report declares its charset. */
     @Basedir("/report-scenarios/checkstyle-goal")
     @InjectMojo(goal = "checkstyle", pom = "pom.xml")
