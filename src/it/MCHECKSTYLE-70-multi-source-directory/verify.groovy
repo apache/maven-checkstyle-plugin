@@ -20,4 +20,4 @@
 def buildLog = new File( basedir, 'build.log' )
 
 // 2 errors in src/additional/java and 1 errors in src/test-additional/java
-assert buildLog.text.contains( "[INFO] There are 3 errors reported by Checkstyle" )
+assert buildLog.text.contains( "You have 3 Checkstyle violations" )

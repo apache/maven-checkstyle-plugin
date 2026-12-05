@@ -39,10 +39,10 @@ public class CheckstyleResults {
     private Configuration configuration;
 
     /**
-     * Non-empty failure summary for violations when {@code failsOnError} is enabled.
-     * The check goal interprets this value; report goals log it and still generate reports.
+     * Summary of Checkstyle violations that should fail the check goal, or {@code null} when
+     * {@code failsOnError} is disabled or there are no violations.
      */
-    private String failsOnErrorMessage;
+    private String failsOnErrorViolationMessage;
 
     public CheckstyleResults() {
         files = new HashMap<>();
@@ -126,20 +126,20 @@ public class CheckstyleResults {
     }
 
     /**
-     * Returns the failure summary recorded when violations exist and {@code failsOnError} is enabled.
+     * Returns the Checkstyle violation summary recorded when the check goal should fail the build.
      *
-     * @return the non-empty failure summary, or {@code null} when no such failure was recorded
+     * @return the violation summary, or {@code null} when there is no fails-on-error violation
      */
-    public String getFailsOnErrorMessage() {
-        return failsOnErrorMessage;
+    public String getFailsOnErrorViolationMessage() {
+        return failsOnErrorViolationMessage;
     }
 
     /**
-     * Records the non-empty failure summary for the check goal to interpret.
+     * Records the Checkstyle violation summary for the check goal to turn into a build failure.
      *
-     * @param failsOnErrorMessage the non-empty summary, or {@code null} to clear it
+     * @param failsOnErrorViolationMessage the violation summary, or {@code null} when none exists
      */
-    public void setFailsOnErrorMessage(String failsOnErrorMessage) {
-        this.failsOnErrorMessage = failsOnErrorMessage;
+    public void setFailsOnErrorViolationMessage(String failsOnErrorViolationMessage) {
+        this.failsOnErrorViolationMessage = failsOnErrorViolationMessage;
     }
 }

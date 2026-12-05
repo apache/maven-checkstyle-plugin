@@ -21,6 +21,6 @@ assert new File(basedir, 'target/checkstyle-header.txt').exists();
 assert new File(basedir, 'target/checkstyle-result.xml').exists();
 
 def buildLog = new File( basedir, 'build.log' )
-assert buildLog.text =~ /There are \d+ errors reported by Checkstyle/
+assert buildLog.text.contains( "You have 5 Checkstyle violations" )
 
 return true;

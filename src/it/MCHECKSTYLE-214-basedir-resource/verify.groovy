@@ -22,7 +22,7 @@ import groovy.xml.XmlSlurper
 def buildLog = new File( basedir, 'build.log' )
 
 // LICENSE.txt has 2 errors, src/main/resources/README.txt has 1 error
-assert buildLog.text.contains( "[INFO] There are 3 errors reported by Checkstyle" )
+assert buildLog.text.contains( "You have 3 Checkstyle violations" )
 
 def checkstyle = new XmlSlurper().parse( new File( basedir, "target/checkstyle-result.xml" ) )
 assert 2 == checkstyle.file.size()
