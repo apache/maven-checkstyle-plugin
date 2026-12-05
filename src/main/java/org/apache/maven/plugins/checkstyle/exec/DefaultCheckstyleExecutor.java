@@ -437,7 +437,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         return p;
     }
 
-    private List<File> getFilesToProcess(CheckstyleExecutorRequest request) throws IOException {
+    List<File> getFilesToProcess(CheckstyleExecutorRequest request) throws IOException {
         StringBuilder excludesStr = new StringBuilder();
 
         if (request.getExcludes() != null && !request.getExcludes().isEmpty()) {
@@ -452,6 +452,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
             excludesStr.append(defaultExclude);
         }
+        String excludes = excludesStr.toString();
 
         Set<File> files = new LinkedHashSet<>();
         if (request.isAggregate()) {
@@ -477,7 +478,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                         project.getResources(),
                         project.getTestResources(),
                         files,
-                        testSourceDirectories);
+                        testSourceDirectories,
+                        excludes);
             }
         } else {
             Collection<File> sourceDirectories = request.getSourceDirectories();
@@ -487,7 +489,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                     request.getResources(),
                     request.getTestResources(),
                     files,
-                    request.getTestSourceDirectories());
+                    request.getTestSourceDirectories(),
+                    excludes);
         }
 
         logger.debug("Added " + files.size() + " files to process.");
@@ -501,13 +504,13 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             List<Resource> resources,
             List<Resource> testResources,
             Collection<File> files,
-            Collection<File> testSourceDirectories)
+            Collection<File> testSourceDirectories,
+            String excludes)
             throws IOException {
         if (sourceDirectories != null) {
             for (File sourceDirectory : sourceDirectories) {
                 if (sourceDirectory.isDirectory()) {
-                    final List<File> sourceFiles =
-                            FileUtils.getFiles(sourceDirectory, request.getIncludes(), request.getExcludes());
+                    final List<File> sourceFiles = FileUtils.getFiles(sourceDirectory, request.getIncludes(), excludes);
                     files.addAll(sourceFiles);
                     logger.debug("Added " + sourceFiles.size() + " source files found in '"
                             + sourceDirectory.getAbsolutePath() + "'.");
@@ -519,7 +522,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             for (File testSourceDirectory : testSourceDirectories) {
                 if (testSourceDirectory.isDirectory()) {
                     final List<File> testSourceFiles =
-                            FileUtils.getFiles(testSourceDirectory, request.getIncludes(), request.getExcludes());
+                            FileUtils.getFiles(testSourceDirectory, request.getIncludes(), excludes);
 
                     files.addAll(testSourceFiles);
                     logger.debug("Added " + testSourceFiles.size() + " test source files found in '"
