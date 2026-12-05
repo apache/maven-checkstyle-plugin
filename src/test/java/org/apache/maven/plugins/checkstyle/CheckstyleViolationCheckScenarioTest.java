@@ -152,6 +152,24 @@ public class CheckstyleViolationCheckScenarioTest {
                 () -> "Missing the violation count in: " + execution.output);
     }
 
+    /**
+     * The counted violations are listed per severity level that reaches violationSeverity, the violations below it
+     * and the ignored ones are only mentioned with their number.
+     */
+    @Basedir("/check-scenarios/violation-count-per-severity")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testCountedAndNotCountedViolations(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "You have 3 Checkstyle violations (error: 2, warning: 1). In addition, there are 2 violations"
+                        + " that are below the violationSeverity limit or ignored.",
+                execution.failure(MojoFailureException.class).getMessage());
+    }
+
     /** MCHECKSTYLE-295: resources matching resourceIncludes are checked, other rules than the default apply. */
     @Basedir("/check-scenarios/MCHECKSTYLE-295")
     @InjectMojo(goal = "check", pom = "pom.xml")
