@@ -352,7 +352,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      *
      * @since 3.6.1
      */
-    @Parameter(property = "checkstyle.show.rules.without.violation", defaultValue = "false")
+    @Parameter(property = "checkstyle.showRulesWithoutViolation", defaultValue = "false")
     private boolean showRulesWithoutViolation;
 
     /**
