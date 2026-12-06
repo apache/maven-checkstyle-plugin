@@ -61,7 +61,6 @@ See [Custom Checkstyle Checker Configuration](./examples/custom-checker-config.h
 Set the `includeTestSourceDirectory` parameter to `true`.
 It is `false` by default, for both the `check` goal and the reports.
 
-<a id="What_is_the_difference_between_checkstyle:checkstyle_and_checkstyle:check"></a>
 <a id="What_is_the_difference_between_checkstyle.3Acheckstyle_and_checkstyle.3Acheck"></a>
 
 ### What is the difference between checkstyle:checkstyle and checkstyle:check?
