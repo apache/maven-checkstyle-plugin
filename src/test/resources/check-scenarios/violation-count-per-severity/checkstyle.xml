@@ -37,5 +37,10 @@
     <module name="UpperEll">
       <property name="severity" value="warning"/>
     </module>
+    <!-- info: below violationSeverity and ignored by violationIgnore -->
+    <module name="MemberName">
+      <property name="format" value="^x$"/>
+      <property name="severity" value="info"/>
+    </module>
   </module>
 </module>

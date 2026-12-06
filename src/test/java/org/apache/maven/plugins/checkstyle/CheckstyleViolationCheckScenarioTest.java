@@ -131,30 +131,31 @@ public class CheckstyleViolationCheckScenarioTest {
         assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
         assertTrue(
                 execution.output.contains("[INFO] You have 0 Checkstyle violations. In addition, there are 3 violations"
-                        + " that are below the violationSeverity limit or ignored."),
+                        + " below the violation severity level."),
                 () -> "Missing the violation count in: " + execution.output);
     }
 
-    /** Violations ignored by violationIgnore are not counted, but the message says how many there are. */
+    /** Violations ignored by violationIgnore are neither counted nor mentioned in the message. */
     @Basedir("/check-scenarios/MCHECKSTYLE-347")
     @InjectMojo(goal = "check", pom = "pom.xml")
     @MojoParameter(name = "violationIgnore", value = "JavadocPackage")
     @Test
-    public void testIgnoredViolationsAreMentioned(CheckstyleViolationCheckMojo mojo) throws Exception {
+    public void testIgnoredViolationsAreNotMentioned(CheckstyleViolationCheckMojo mojo) throws Exception {
         project.addCompileSourceRoot("src/main/java");
 
         Execution execution = execute(mojo);
 
         assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
         assertTrue(
-                execution.output.contains("[INFO] You have 0 Checkstyle violations. In addition, there is 1 violation"
-                        + " that is below the violationSeverity limit or ignored."),
+                execution.output.contains("[INFO] You have 0 Checkstyle violations."),
                 () -> "Missing the violation count in: " + execution.output);
+        assertFalse(
+                execution.output.contains("In addition"), () -> "Ignored violations mentioned in: " + execution.output);
     }
 
     /**
      * The counted violations are listed per severity level that reaches violationSeverity, the violations below it
-     * and the ignored ones are only mentioned with their number.
+     * are only mentioned with their number and the ignored ones are not mentioned at all.
      */
     @Basedir("/check-scenarios/violation-count-per-severity")
     @InjectMojo(goal = "check", pom = "pom.xml")
@@ -165,8 +166,8 @@ public class CheckstyleViolationCheckScenarioTest {
         Execution execution = execute(mojo);
 
         assertEquals(
-                "You have 3 Checkstyle violations (error: 2, warning: 1). In addition, there are 2 violations"
-                        + " that are below the violationSeverity limit or ignored.",
+                "You have 3 Checkstyle violations (error: 2, warning: 1). In addition, there is 1 violation"
+                        + " below the violation severity level.",
                 execution.failure(MojoFailureException.class).getMessage());
     }
 

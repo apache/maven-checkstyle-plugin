@@ -24,10 +24,10 @@ under the License.
         <artifactId>maven-checkstyle-plugin</artifactId>
         <configuration>
           <inputEncoding>UTF-8</inputEncoding>
-          <!-- two errors and one warning are counted, one info and one ignored warning are not -->
+          <!-- two errors and one warning are counted, one info is below the violation severity level, one warning and one info are ignored -->
           <configLocation>${basedir}/checkstyle.xml</configLocation>
           <violationSeverity>warning</violationSeverity>
-          <violationIgnore>UpperEll</violationIgnore>
+          <violationIgnore>UpperEll,MemberName</violationIgnore>
         </configuration>
       </plugin>
     </plugins>
