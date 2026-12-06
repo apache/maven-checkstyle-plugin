@@ -601,8 +601,8 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                         .setPropertiesLocation(propertiesLocation)
                         .setOmitIgnoredModules(omitIgnoredModules);
                 CheckstyleResults results = checkstyleExecutor.executeCheckstyle(request);
-                if (results != null && results.getFailsOnErrorViolationMessage() != null) {
-                    throw new MojoFailureException(results.getFailsOnErrorViolationMessage());
+                if (results != null && results.getCheckGoalFailureMessage() != null) {
+                    throw new MojoFailureException(results.getCheckGoalFailureMessage());
                 }
 
             } catch (CheckstyleException e) {

@@ -39,10 +39,9 @@ public class CheckstyleResults {
     private Configuration configuration;
 
     /**
-     * Summary of Checkstyle violations that should fail the check goal, or {@code null} when
-     * {@code failsOnError} is disabled or there are no violations.
+     * Summary for the check goal to report as a build failure, or {@code null} when no failure was recorded.
      */
-    private String failsOnErrorViolationMessage;
+    private String checkGoalFailureMessage;
 
     public CheckstyleResults() {
         files = new HashMap<>();
@@ -126,20 +125,20 @@ public class CheckstyleResults {
     }
 
     /**
-     * Returns the Checkstyle violation summary recorded when the check goal should fail the build.
+     * Returns the summary that the check goal reports as a build failure.
      *
-     * @return the violation summary, or {@code null} when there is no fails-on-error violation
+     * @return the failure summary, or {@code null} when no failure was recorded
      */
-    public String getFailsOnErrorViolationMessage() {
-        return failsOnErrorViolationMessage;
+    public String getCheckGoalFailureMessage() {
+        return checkGoalFailureMessage;
     }
 
     /**
-     * Records the Checkstyle violation summary for the check goal to turn into a build failure.
+     * Records the summary for the check goal to report as a build failure.
      *
-     * @param failsOnErrorViolationMessage the violation summary, or {@code null} when none exists
+     * @param checkGoalFailureMessage the failure summary, or {@code null} when no failure was recorded
      */
-    public void setFailsOnErrorViolationMessage(String failsOnErrorViolationMessage) {
-        this.failsOnErrorViolationMessage = failsOnErrorViolationMessage;
+    public void setCheckGoalFailureMessage(String checkGoalFailureMessage) {
+        this.checkGoalFailureMessage = checkGoalFailureMessage;
     }
 }

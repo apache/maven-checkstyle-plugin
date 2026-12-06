@@ -152,7 +152,7 @@ public class CheckstyleReportScenarioTest {
         assertFalse(resultFileMentions("test.properties"));
     }
 
-    /** MCHECKSTYLE-193: resources with violations still produce a report when failsOnError is enabled. */
+    /** #656: resources with violations still produce a report when failsOnError is enabled. */
     @Basedir("/report-scenarios/MCHECKSTYLE-193")
     @InjectMojo(goal = "checkstyle", pom = "pom.xml")
     @Test

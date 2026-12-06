@@ -221,9 +221,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             message.append(" ruleset.");
 
             if (request.isFailsOnError()) {
-                // Record rather than throw so the report goal can still generate
-                // the site. The check goal turns this into a MojoFailureException.
-                results.setFailsOnErrorViolationMessage(message.toString());
+                // Store the summary for the check goal to report as a build failure.
+                results.setCheckGoalFailureMessage(message.toString());
             }
         }
 
