@@ -29,4 +29,7 @@ content = new File(basedir, 'target/site/checkstyle-aggregate.html').text
 assert content.contains('org/apache/maven/plugins/checkstyle/its/App.java')
 assert content.contains('org/apache/maven/plugins/checkstyle/its/AppTest.java')
 
+// by default, the rules section lists only the rules with violations
+assert !content.contains('UpperEll')
+
 return true
