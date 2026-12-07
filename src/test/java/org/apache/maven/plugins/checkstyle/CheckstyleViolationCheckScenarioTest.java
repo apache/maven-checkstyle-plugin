@@ -205,6 +205,51 @@ public class CheckstyleViolationCheckScenarioTest {
                 () -> "Missing the violation count in: " + execution.output);
     }
 
+    /** MCHECKSTYLE-444: by default, generated resources under the build directory are checked. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-444")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testGeneratedResourcesIncludedByDefault(CheckstyleViolationCheckMojo mojo) throws Exception {
+        Build build = new Build();
+        build.setDirectory(new File(project.getBasedir(), "build").getAbsolutePath());
+        project.getModel().setBuild(build);
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "You have 2 Checkstyle violations.",
+                execution.failure(MojoFailureException.class).getMessage());
+        String result = readResult(mojo);
+        assertTrue(result.contains("app.properties"), () -> "Missing src main resource in: " + result);
+        assertTrue(result.contains("test-app.properties"), () -> "Missing src test resource in: " + result);
+        assertTrue(result.contains("gen.properties"), () -> "Missing generated main resource in: " + result);
+        assertTrue(result.contains("test-gen.properties"), () -> "Missing generated test resource in: " + result);
+    }
+
+    /** MCHECKSTYLE-444: with excludeGeneratedResources, generated resources under the build directory are skipped. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-444")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "excludeGeneratedResources", value = "true")
+    @Test
+    public void testExcludeGeneratedResources(CheckstyleViolationCheckMojo mojo) throws Exception {
+        Build build = new Build();
+        build.setDirectory(new File(project.getBasedir(), "build").getAbsolutePath());
+        project.getModel().setBuild(build);
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
+        assertTrue(
+                execution.output.contains("[INFO] You have 0 Checkstyle violations."),
+                () -> "Missing the violation count in: " + execution.output);
+        String result = readResult(mojo);
+        assertTrue(result.contains("app.properties"), () -> "Missing src main resource in: " + result);
+        assertTrue(result.contains("test-app.properties"), () -> "Missing src test resource in: " + result);
+        assertFalse(result.contains("gen.properties"), () -> "Generated main resource was not excluded: " + result);
+        assertFalse(
+                result.contains("test-gen.properties"), () -> "Generated test resource was not excluded: " + result);
+    }
+
     /** MCHECKSTYLE-214: a resource that is excluded from the jar, but matches resourceIncludes, is still checked. */
     @Basedir("/check-scenarios/MCHECKSTYLE-214-basedir-resource")
     @InjectMojo(goal = "check", pom = "pom.xml")

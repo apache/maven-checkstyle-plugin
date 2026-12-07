@@ -28,7 +28,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -54,6 +53,7 @@ import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.plugins.annotations.ResolutionScope;
+import org.apache.maven.plugins.checkstyle.exec.BuildDirectoryFilter;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutor;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutorException;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutorRequest;
@@ -370,6 +370,9 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      * Ant-style patterns, matched against the path of a file relative to the resource directory it was found in
      * (for example <code>messages/labels.properties</code> below <code>src/main/resources</code>), not relative to
      * the project base directory. Several patterns can be given, separated by commas.
+     * <p>
+     * Note: see also {@link #excludeGeneratedResources} to exclude generated resource directories under the build
+     * directory.
      *
      * @since 2.11
      */
@@ -512,6 +515,14 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     @Parameter(property = "checkstyle.excludeGeneratedSources", defaultValue = "false")
     private boolean excludeGeneratedSources;
 
+    /**
+     * Specifies whether generated resource files in the build directory should be excluded from Checkstyle.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.excludeGeneratedResources", defaultValue = "false")
+    private boolean excludeGeneratedResources;
+
     private File outputXmlFile;
 
     /**
@@ -585,8 +596,9 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                         .setListener(getListener())
                         .setProject(project)
                         .setSourceDirectories(getSourceDirectories())
-                        .setResources(resources)
-                        .setTestResources(testResources)
+                        .setResources(getResources())
+                        .setTestResources(getTestResources())
+                        .setExcludeGeneratedResources(excludeGeneratedResources)
                         .setSuppressionsLocation(suppressionsLocation)
                         .setTestSourceDirectories(getTestSourceDirectories())
                         .setConfigLocation(effectiveConfigLocation)
@@ -904,7 +916,8 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
 
     private List<File> getSourceDirectories() {
         if (sourceDirectories == null) {
-            sourceDirectories = filterBuildTarget(project.getCompileSourceRoots());
+            sourceDirectories = BuildDirectoryFilter.filterDirectories(
+                    project, project.getCompileSourceRoots(), excludeGeneratedSources);
         }
         List<File> sourceDirs = new ArrayList<>(sourceDirectories.size());
         for (String sourceDir : sourceDirectories) {
@@ -915,13 +928,22 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
 
     private List<File> getTestSourceDirectories() {
         if (testSourceDirectories == null) {
-            testSourceDirectories = filterBuildTarget(project.getTestCompileSourceRoots());
+            testSourceDirectories = BuildDirectoryFilter.filterDirectories(
+                    project, project.getTestCompileSourceRoots(), excludeGeneratedSources);
         }
         List<File> testSourceDirs = new ArrayList<>(testSourceDirectories.size());
         for (String testSourceDir : testSourceDirectories) {
             testSourceDirs.add(FileUtils.resolveFile(project.getBasedir(), testSourceDir));
         }
         return testSourceDirs;
+    }
+
+    private List<Resource> getResources() {
+        return BuildDirectoryFilter.filterResources(project, resources, excludeGeneratedResources);
+    }
+
+    private List<Resource> getTestResources() {
+        return BuildDirectoryFilter.filterResources(project, testResources, excludeGeneratedResources);
     }
 
     private boolean hasFilesToProcess() throws MojoExecutionException {
@@ -932,8 +954,8 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             if (includeTestSourceDirectory && hasFiles(getTestSourceDirectories())) {
                 return true;
             }
-            return (includeResources && hasResourceFiles(resources))
-                    || (includeTestResources && hasResourceFiles(testResources));
+            return (includeResources && hasResourceFiles(getResources()))
+                    || (includeTestResources && hasResourceFiles(getTestResources()));
         } catch (IOException e) {
             getLog().debug("Failed to determine whether files are available to process", e);
             return true;
@@ -980,24 +1002,5 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             }
         }
         return false;
-    }
-
-    private List<String> filterBuildTarget(List<String> sourceDirectories) {
-        if (!excludeGeneratedSources) {
-            return sourceDirectories;
-        }
-
-        List<String> filtered = new ArrayList<>(sourceDirectories.size());
-        Path buildTarget = FileUtils.resolveFile(
-                        project.getBasedir(), project.getBuild().getDirectory())
-                .toPath();
-
-        for (String sourceDir : sourceDirectories) {
-            Path src = FileUtils.resolveFile(project.getBasedir(), sourceDir).toPath();
-            if (!src.startsWith(buildTarget)) {
-                filtered.add(sourceDir);
-            }
-        }
-        return filtered;
     }
 }
