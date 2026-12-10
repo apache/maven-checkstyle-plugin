@@ -350,7 +350,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      * Specifies if the Rules summary should also list the configured rules that are not violated.
      * Only used if <code>enableRulesSummary</code> is <code>true</code>.
      *
-     * @since 3.6.1
+     * @since 3.7.0
      */
     @Parameter(property = "checkstyle.showRulesWithoutViolation", defaultValue = "false")
     private boolean showRulesWithoutViolation;
