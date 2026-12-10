@@ -316,6 +316,49 @@ public class CheckstyleReportScenarioTest {
         assertFalse(html.contains("UpperEll"), () -> "Rule without violation is rendered: " + html);
     }
 
+    /** GH-173: by default, the sections without content are rendered. */
+    @Basedir("/report-scenarios/GH-173")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testEmptySectionsAreRenderedByDefault(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = readReport(mojo);
+        assertTrue(html.contains("<h2>Summary</h2>"), () -> "Summary section is missing: " + html);
+        assertTrue(html.contains("<h2>Files</h2>"), () -> "Files section is missing: " + html);
+        assertTrue(html.contains("<h2>Rules</h2>"), () -> "Rules section is missing: " + html);
+        assertTrue(html.contains("<h2>Details</h2>"), () -> "Details section is missing: " + html);
+    }
+
+    /** GH-173: the sections without content are left out, if asked to. */
+    @Basedir("/report-scenarios/GH-173")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "hideEmptySections", value = "true")
+    @Test
+    public void testEmptySectionsAreHidden(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = readReport(mojo);
+        assertTrue(html.contains("<h2>Summary</h2>"), () -> "Summary section is missing: " + html);
+        assertFalse(html.contains("<h2>Files</h2>"), () -> "Files section is rendered: " + html);
+        assertFalse(html.contains("<h2>Rules</h2>"), () -> "Rules section is rendered: " + html);
+        assertFalse(html.contains("<h2>Details</h2>"), () -> "Details section is rendered: " + html);
+    }
+
+    /** GH-173: the sections with content are kept, if the empty ones are left out. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-289")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "hideEmptySections", value = "true")
+    @Test
+    public void testSectionsWithContentAreKept(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = readReport(mojo);
+        assertTrue(html.contains("<h2>Files</h2>"), () -> "Files section is missing: " + html);
+        assertTrue(html.contains("<h2>Rules</h2>"), () -> "Rules section is missing: " + html);
+        assertTrue(html.contains("<h2>Details</h2>"), () -> "Details section is missing: " + html);
+    }
+
     private static String readReport(CheckstyleReport mojo) throws IOException {
         return new String(
                 Files.readAllBytes(new File(mojo.getReportOutputDirectory(), mojo.getOutputPath() + ".html").toPath()),
