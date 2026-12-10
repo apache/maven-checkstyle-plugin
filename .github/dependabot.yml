@@ -35,6 +35,10 @@ updates:
       - dependency-name: "org.mockito:*"
         versions:
           - ">= 5.0.0"
+      # reporting-impl 4.1.0 links to xref/xref (fixed in 4.1.1); stay on 4.0.0
+      - dependency-name: "org.apache.maven.reporting:maven-reporting-impl"
+        versions:
+          - "4.1.0"
 
   - package-ecosystem: "github-actions"
     directory: "/"
