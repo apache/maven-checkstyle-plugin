@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.net.MalformedURLException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -495,7 +496,12 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
         logger.debug("Added " + files.size() + " files to process.");
 
-        return new ArrayList<>(files);
+        // The scanner returns files in directory listing order, which differs between file systems. Sort by path,
+        // as a plain string compare, so the order of the <file> elements in the result is the same on every OS
+        // (File.compareTo is case-insensitive on Windows). MCHECKSTYLE-369
+        List<File> sortedFiles = new ArrayList<>(files);
+        sortedFiles.sort(Comparator.comparing(File::getPath));
+        return sortedFiles;
     }
 
     private void addFilesToProcess(

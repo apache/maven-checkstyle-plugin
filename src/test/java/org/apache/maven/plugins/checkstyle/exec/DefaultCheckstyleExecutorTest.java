@@ -24,13 +24,17 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -83,6 +87,46 @@ class DefaultCheckstyleExecutorTest {
         assertFalse(
                 names.contains("ExcludedByDefault.java"),
                 "A file below a default-excluded directory (CVS) must not be checked: " + names);
+    }
+
+    /**
+     * The checker writes one {@code <file>} element per processed file, in processing order, so the order of the
+     * files handed to it decides the order of the result file. It must not depend on the order of the source
+     * directories or on the directory listing order of the file system (MCHECKSTYLE-369).
+     */
+    @Test
+    void testFilesToProcessAreSortedByPath(@TempDir File otherDirectory) throws Exception {
+        File zDirectory = new File(sourceDirectory, "z");
+        File aDirectory = new File(sourceDirectory, "a");
+        assertTrue(zDirectory.mkdirs() && aDirectory.mkdirs());
+        writeFile(new File(zDirectory, "Zed.java"), "public class Zed {}");
+        writeFile(new File(zDirectory, "Alpha.java"), "public class Alpha {}");
+        writeFile(new File(aDirectory, "Mid.java"), "public class Mid {}");
+        writeFile(new File(otherDirectory, "Other.java"), "public class Other {}");
+
+        // deliberately not in sorted order
+        List<File> directories = Arrays.asList(otherDirectory, zDirectory, aDirectory);
+        List<File> expected = new ArrayList<>(Arrays.asList(
+                new File(otherDirectory, "Other.java"),
+                new File(zDirectory, "Zed.java"),
+                new File(zDirectory, "Alpha.java"),
+                new File(aDirectory, "Mid.java")));
+        expected.sort(Comparator.comparing(File::getPath));
+
+        CheckstyleExecutorRequest request = new CheckstyleExecutorRequest();
+        request.setIncludes("**/*.java");
+        request.setSourceDirectories(directories);
+
+        List<File> actual = new DefaultCheckstyleExecutor(null, null).getFilesToProcess(request);
+
+        assertEquals(expected, actual);
+
+        Collections.reverse(directories);
+        request.setSourceDirectories(directories);
+        assertEquals(
+                expected,
+                new DefaultCheckstyleExecutor(null, null).getFilesToProcess(request),
+                "The order of the source directories must not change the order of the files");
     }
 
     private static void writeFile(File file, String content) throws IOException {
