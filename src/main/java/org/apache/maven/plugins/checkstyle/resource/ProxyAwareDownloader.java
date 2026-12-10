@@ -75,20 +75,29 @@ public final class ProxyAwareDownloader {
      * @param settings the Maven settings, may be {@code null}
      * @param url the URL to download
      * @param decrypter used to decrypt the proxy password, may be {@code null}
-     * @return the first active proxy with a matching protocol whose {@code nonProxyHosts} do not match the host,
-     *         or {@code null} if the URL must be fetched directly
+     * @return the first active proxy with a matching protocol whose {@code nonProxyHosts} do not match the host
+     *         (for an https URL an http proxy if there is no https one), or {@code null} if the URL must be fetched directly
      */
     public static Proxy selectProxy(Settings settings, URL url, SettingsDecrypter decrypter) {
         if (settings == null) {
             return null;
         }
+        Proxy selected = findProxy(settings, url.getProtocol(), url.getHost());
+        if (selected == null && "https".equalsIgnoreCase(url.getProtocol())) {
+            // like Maven itself, use an http proxy for https URLs when no https proxy is defined
+            selected = findProxy(settings, "http", url.getHost());
+        }
+        return selected == null ? null : decrypt(selected, decrypter);
+    }
+
+    private static Proxy findProxy(Settings settings, String protocol, String host) {
         for (Proxy proxy : settings.getProxies()) {
             if (proxy.isActive()
                     && proxy.getHost() != null
                     && !proxy.getHost().isEmpty()
-                    && url.getProtocol().equalsIgnoreCase(proxy.getProtocol())
-                    && !isNonProxyHost(proxy.getNonProxyHosts(), url.getHost())) {
-                return decrypt(proxy, decrypter);
+                    && protocol.equalsIgnoreCase(proxy.getProtocol())
+                    && !isNonProxyHost(proxy.getNonProxyHosts(), host)) {
+                return proxy;
             }
         }
         return null;

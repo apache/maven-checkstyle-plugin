@@ -41,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -172,6 +173,20 @@ class ProxyAwareDownloaderTest {
 
         assertNull(ProxyAwareDownloader.selectProxy(settings, new URL("http://config.invalid/a.xml"), null));
         assertNotNull(ProxyAwareDownloader.selectProxy(settings, new URL("https://config.invalid/a.xml"), null));
+    }
+
+    @Test
+    void httpsUrlFallsBackToTheHttpProxy() throws Exception {
+        Proxy http = proxy(null);
+        Settings settings = settings(http);
+
+        assertSame(http, ProxyAwareDownloader.selectProxy(settings, new URL("https://config.invalid/a.xml"), null));
+
+        Proxy https = proxy(null);
+        https.setProtocol("https");
+        settings.addProxy(https);
+
+        assertSame(https, ProxyAwareDownloader.selectProxy(settings, new URL("https://config.invalid/a.xml"), null));
     }
 
     @Test
