@@ -120,7 +120,7 @@ class DefaultCheckstyleExecutorTest {
         request.setIncludes("**/*.java");
         request.setSourceDirectories(directories);
 
-        List<File> actual = new DefaultCheckstyleExecutor(null, null).getFilesToProcess(request);
+        List<File> actual = new DefaultCheckstyleExecutor(null, null, null).getFilesToProcess(request);
 
         assertEquals(expected, actual);
 
@@ -128,7 +128,7 @@ class DefaultCheckstyleExecutorTest {
         request.setSourceDirectories(directories);
         assertEquals(
                 expected,
-                new DefaultCheckstyleExecutor(null, null).getFilesToProcess(request),
+                new DefaultCheckstyleExecutor(null, null, null).getFilesToProcess(request),
                 "The order of the source directories must not change the order of the files");
     }
 
@@ -190,7 +190,7 @@ class DefaultCheckstyleExecutorTest {
         request.setConfigLocation(configLocation);
         request.setPropertyExpansion(propertyExpansion);
 
-        return new DefaultCheckstyleExecutor(null, null).getOverridingProperties(request);
+        return new DefaultCheckstyleExecutor(null, null, null).getOverridingProperties(request);
     }
 
     private static void writeFile(File file, String content) throws IOException {
@@ -208,7 +208,7 @@ class DefaultCheckstyleExecutorTest {
         request.setExcludes(excludes);
         request.setSourceDirectories(Collections.singletonList(sourceDirectory));
 
-        DefaultCheckstyleExecutor executor = new DefaultCheckstyleExecutor(null, null);
+        DefaultCheckstyleExecutor executor = new DefaultCheckstyleExecutor(null, null, null);
         return executor.getFilesToProcess(request);
     }
 }

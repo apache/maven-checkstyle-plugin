@@ -27,6 +27,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.MalformedURLException;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -58,7 +59,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.model.Resource;
+import org.apache.maven.plugins.checkstyle.resource.ProxyAwareDownloader;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.settings.Proxy;
+import org.apache.maven.settings.crypto.SettingsDecrypter;
 import org.codehaus.plexus.resource.ResourceManager;
 import org.codehaus.plexus.resource.loader.FileResourceCreationException;
 import org.codehaus.plexus.resource.loader.FileResourceLoader;
@@ -82,11 +86,16 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
     private final ResourceManager licenseLocator;
 
+    private final SettingsDecrypter settingsDecrypter;
+
     @Inject
     public DefaultCheckstyleExecutor(
-            final @Named("default") ResourceManager locator, final @Named("license") ResourceManager licenseLocator) {
+            final @Named("default") ResourceManager locator,
+            final @Named("license") ResourceManager licenseLocator,
+            final SettingsDecrypter settingsDecrypter) {
         this.locator = locator;
         this.licenseLocator = licenseLocator;
+        this.settingsDecrypter = settingsDecrypter;
     }
 
     @Override
@@ -464,8 +473,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                     logger.debug("request.getPropertiesLocation() " + request.getPropertiesLocation());
                 }
 
-                File propertiesFile =
-                        locator.getResourceAsFile(request.getPropertiesLocation(), "checkstyle-checker.properties");
+                File propertiesFile = getResourceAsFile(
+                        locator, request, request.getPropertiesLocation(), "checkstyle-checker.properties");
 
                 if (propertiesFile != null) {
                     try (InputStream in = new FileInputStream(propertiesFile)) {
@@ -498,7 +507,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
             if (headerLocation != null && !headerLocation.isEmpty()) {
                 try {
-                    File headerFile = licenseLocator.getResourceAsFile(headerLocation, "checkstyle-header.txt");
+                    File headerFile =
+                            getResourceAsFile(licenseLocator, request, headerLocation, "checkstyle-header.txt");
 
                     if (headerFile != null) {
                         p.setProperty("checkstyle.header.file", headerFile.getAbsolutePath());
@@ -762,7 +772,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         }
 
         try {
-            File suppressionsFile = locator.getResourceAsFile(suppressionsLocation, "checkstyle-suppressions.xml");
+            File suppressionsFile =
+                    getResourceAsFile(locator, request, suppressionsLocation, "checkstyle-suppressions.xml");
             return suppressionsFile == null ? null : suppressionsFile.getAbsolutePath();
         } catch (ResourceNotFoundException e) {
             throw new CheckstyleExecutorException(
@@ -779,7 +790,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                 logger.debug("request.getConfigLocation() " + request.getConfigLocation());
             }
 
-            File configFile = locator.getResourceAsFile(request.getConfigLocation(), "checkstyle-checker.xml");
+            File configFile =
+                    getResourceAsFile(locator, request, request.getConfigLocation(), "checkstyle-checker.xml");
             if (configFile == null) {
                 throw new CheckstyleExecutorException(
                         "Unable to process config location: " + request.getConfigLocation());
@@ -792,6 +804,38 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             throw new CheckstyleExecutorException(
                     "Unable to process configuration file at location: " + request.getConfigLocation(), e);
         }
+    }
+
+    /**
+     * Resolves a configured location to a local file. An http(s) location is downloaded here, through the proxy
+     * of the Maven settings, when one applies; every other location, and every http(s) location without an
+     * applicable proxy, goes to the resource manager unchanged.
+     */
+    File getResourceAsFile(
+            final ResourceManager resourceManager,
+            final CheckstyleExecutorRequest request,
+            final String location,
+            final String name)
+            throws ResourceNotFoundException, FileResourceCreationException {
+        if (ProxyAwareDownloader.isRemote(location)) {
+            URL url;
+            try {
+                url = new URL(location);
+            } catch (MalformedURLException e) {
+                throw new ResourceNotFoundException(location, e);
+            }
+            Proxy proxy = ProxyAwareDownloader.selectProxy(request.getSettings(), url, settingsDecrypter);
+            if (proxy != null) {
+                File target = new File(request.getProject().getBuild().getDirectory(), name);
+                try {
+                    ProxyAwareDownloader.download(url, proxy, target);
+                } catch (IOException e) {
+                    throw new ResourceNotFoundException(location, e);
+                }
+                return target;
+            }
+        }
+        return resourceManager.getResourceAsFile(location, name);
     }
 
     /**

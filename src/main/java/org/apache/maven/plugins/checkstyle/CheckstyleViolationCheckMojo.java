@@ -45,6 +45,7 @@ import com.puppycrawl.tools.checkstyle.api.AuditListener;
 import com.puppycrawl.tools.checkstyle.api.AutomaticBean.OutputStreamOptions;
 import com.puppycrawl.tools.checkstyle.api.CheckstyleException;
 import org.apache.maven.artifact.Artifact;
+import org.apache.maven.execution.MavenSession;
 import org.apache.maven.model.Dependency;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.model.PluginManagement;
@@ -327,6 +328,12 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     protected MavenProject project;
 
     /**
+     * The current Maven session, the source of the proxy settings for remote configuration locations.
+     */
+    @Parameter(defaultValue = "${session}", readonly = true, required = true)
+    private MavenSession session;
+
+    /**
      * The Plugin Descriptor.
      */
     @Parameter(defaultValue = "${plugin}", readonly = true, required = true)
@@ -598,6 +605,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                         .setIncludeTestSourceDirectory(includeTestSourceDirectory)
                         .setListener(getListener())
                         .setProject(project)
+                        .setSettings(session == null ? null : session.getSettings())
                         .setSourceDirectories(getSourceDirectories())
                         .setResources(resources)
                         .setTestResources(testResources)

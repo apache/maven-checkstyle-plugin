@@ -71,6 +71,7 @@ public class CheckstyleReport extends AbstractCheckstyleReport {
                 .setIncludeTestSourceDirectory(includeTestSourceDirectory)
                 .setListener(getListener())
                 .setProject(project)
+                .setSettings(getMavenSettings())
                 .setSourceDirectories(getSourceDirectories())
                 .setResources(resources)
                 .setTestResources(testResources)

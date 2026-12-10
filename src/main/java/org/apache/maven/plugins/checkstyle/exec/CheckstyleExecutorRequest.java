@@ -26,6 +26,7 @@ import com.puppycrawl.tools.checkstyle.api.AuditListener;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.model.Resource;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.settings.Settings;
 
 /**
  * @author Olivier Lamy
@@ -124,6 +125,11 @@ public class CheckstyleExecutorRequest {
      * @since 3.0.0
      */
     private boolean omitIgnoredModules;
+
+    /**
+     * Maven settings, used to find the proxy for remote configuration locations.
+     */
+    private Settings settings;
 
     /**
      * Constructor.
@@ -470,6 +476,15 @@ public class CheckstyleExecutorRequest {
      */
     public CheckstyleExecutorRequest setOmitIgnoredModules(boolean omitIgnoredModules) {
         this.omitIgnoredModules = omitIgnoredModules;
+        return this;
+    }
+
+    public Settings getSettings() {
+        return settings;
+    }
+
+    public CheckstyleExecutorRequest setSettings(Settings settings) {
+        this.settings = settings;
         return this;
     }
 }

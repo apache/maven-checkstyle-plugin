@@ -52,6 +52,7 @@ import org.apache.maven.plugins.checkstyle.exec.CheckstyleResults;
 import org.apache.maven.project.MavenProject;
 import org.apache.maven.reporting.AbstractMavenReport;
 import org.apache.maven.reporting.MavenReportException;
+import org.apache.maven.settings.Settings;
 import org.codehaus.plexus.configuration.PlexusConfiguration;
 import org.codehaus.plexus.i18n.I18N;
 import org.codehaus.plexus.resource.ResourceManager;
@@ -68,6 +69,15 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
 
     @Parameter(defaultValue = "${session}", readonly = true, required = true)
     private MavenSession session;
+
+    /**
+     * The Maven settings of the current session, or {@code null} if there is no session.
+     *
+     * @return the settings, used to find the proxy for remote configuration locations
+     */
+    protected Settings getMavenSettings() {
+        return session == null ? null : session.getSettings();
+    }
 
     /**
      * Specifies the cache file used to speed up Checkstyle on successive runs.
