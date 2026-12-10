@@ -543,76 +543,23 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
-        checkDeprecatedParameterUsage(sourceDirectory, "sourceDirectory", "sourceDirectories");
-        checkDeprecatedParameterUsage(testSourceDirectory, "testSourceDirectory", "testSourceDirectories");
-        if (skip) {
-            getLog().debug("Skipping Checkstyle execution because property checkstyle.skip is set.");
-            return;
-        }
-
-        if (!skipExec
-                && "pom".equalsIgnoreCase(project.getPackaging())
-                && project.getModules().isEmpty()
-                && !hasFilesToProcess()) {
-            getLog().debug("No files to process. Skipping Checkstyle execution.");
+        if (isSkipped()) {
             return;
         }
 
         outputXmlFile = outputFile;
 
         if (!skipExec) {
-            String effectiveConfigLocation = configLocation;
-            if (checkstyleRules != null) {
-                if (!DEFAULT_CONFIG_LOCATION.equals(configLocation)) {
-                    throw new MojoExecutionException(
-                            "If you use inline configuration for rules, don't specify " + "a configLocation");
-                }
-                if (checkstyleRules.getChildCount() > 1) {
-                    throw new MojoExecutionException("Currently only one root module is supported");
-                }
-
-                PlexusConfiguration checkerModule = checkstyleRules.getChild(0);
-
-                try {
-                    FileUtils.forceMkdir(rulesFiles.getParentFile());
-                    FileUtils.fileWrite(rulesFiles, checkstyleRulesHeader + checkerModule.toString());
-                } catch (final IOException e) {
-                    throw new MojoExecutionException(e.getMessage(), e);
-                }
-                effectiveConfigLocation = rulesFiles.getAbsolutePath();
-            }
+            String effectiveConfigLocation = getEffectiveConfigLocation();
 
             ClassLoader currentClassLoader = Thread.currentThread().getContextClassLoader();
 
             try {
-                CheckstyleExecutorRequest request = new CheckstyleExecutorRequest();
+                CheckstyleExecutorRequest request = createRequest(effectiveConfigLocation);
                 request.setConsoleListener(getConsoleListener())
                         .setConsoleOutput(consoleOutput)
-                        .setExcludes(excludes)
                         .setFailsOnError(failsOnError)
-                        .setIncludes(includes)
-                        .setResourceIncludes(resourceIncludes)
-                        .setResourceExcludes(resourceExcludes)
-                        .setIncludeResources(includeResources)
-                        .setIncludeTestResources(includeTestResources)
-                        .setIncludeTestSourceDirectory(includeTestSourceDirectory)
-                        .setListener(getListener())
-                        .setProject(project)
-                        .setSourceDirectories(getSourceDirectories())
-                        .setResources(resources)
-                        .setTestResources(testResources)
-                        .setSuppressionsLocation(suppressionsLocation)
-                        .setTestSourceDirectories(getTestSourceDirectories())
-                        .setConfigLocation(effectiveConfigLocation)
-                        .setConfigurationArtifacts(collectArtifacts("config"))
-                        .setPropertyExpansion(propertyExpansion)
-                        .setHeaderLocation(headerLocation)
-                        .setLicenseArtifacts(collectArtifacts("license"))
-                        .setCacheFile(cacheFile)
-                        .setSuppressionsFileExpression(suppressionsFileExpression)
-                        .setEncoding(inputEncoding)
-                        .setPropertiesLocation(propertiesLocation)
-                        .setOmitIgnoredModules(omitIgnoredModules);
+                        .setListener(getListener());
                 checkstyleExecutor.executeCheckstyle(request);
 
             } catch (CheckstyleException e) {
@@ -667,6 +614,94 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             throw new MojoExecutionException(
                     "Unable to read Checkstyle results xml: " + outputXmlFile.getAbsolutePath(), e);
         }
+    }
+
+    /**
+     * Tells whether there is nothing to do: <code>checkstyle.skip</code> is set, or the project is a POM without
+     * modules and without files to check.
+     */
+    protected final boolean isSkipped() throws MojoExecutionException, MojoFailureException {
+        checkDeprecatedParameterUsage(sourceDirectory, "sourceDirectory", "sourceDirectories");
+        checkDeprecatedParameterUsage(testSourceDirectory, "testSourceDirectory", "testSourceDirectories");
+        if (skip) {
+            getLog().debug("Skipping Checkstyle execution because property checkstyle.skip is set.");
+            return true;
+        }
+
+        if (!skipExec
+                && "pom".equalsIgnoreCase(project.getPackaging())
+                && project.getModules().isEmpty()
+                && !hasFilesToProcess()) {
+            getLog().debug("No files to process. Skipping Checkstyle execution.");
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Tells whether <code>skipExec</code> is set.
+     */
+    protected final boolean isSkipExec() {
+        return skipExec;
+    }
+
+    /**
+     * Returns the Checkstyle configuration location, writing the inline <code>checkstyleRules</code> to a file first
+     * if they are used.
+     */
+    protected final String getEffectiveConfigLocation() throws MojoExecutionException {
+        String effectiveConfigLocation = configLocation;
+        if (checkstyleRules != null) {
+            if (!DEFAULT_CONFIG_LOCATION.equals(configLocation)) {
+                throw new MojoExecutionException(
+                        "If you use inline configuration for rules, don't specify " + "a configLocation");
+            }
+            if (checkstyleRules.getChildCount() > 1) {
+                throw new MojoExecutionException("Currently only one root module is supported");
+            }
+
+            PlexusConfiguration checkerModule = checkstyleRules.getChild(0);
+
+            try {
+                FileUtils.forceMkdir(rulesFiles.getParentFile());
+                FileUtils.fileWrite(rulesFiles, checkstyleRulesHeader + checkerModule.toString());
+            } catch (final IOException e) {
+                throw new MojoExecutionException(e.getMessage(), e);
+            }
+            effectiveConfigLocation = rulesFiles.getAbsolutePath();
+        }
+        return effectiveConfigLocation;
+    }
+
+    /**
+     * Creates the request with everything the goals have in common: the files to process, the configuration and the
+     * existing suppressions. The caller adds the listeners and the other options of its own.
+     */
+    protected final CheckstyleExecutorRequest createRequest(String effectiveConfigLocation) {
+        return new CheckstyleExecutorRequest()
+                .setExcludes(excludes)
+                .setIncludes(includes)
+                .setResourceIncludes(resourceIncludes)
+                .setResourceExcludes(resourceExcludes)
+                .setIncludeResources(includeResources)
+                .setIncludeTestResources(includeTestResources)
+                .setIncludeTestSourceDirectory(includeTestSourceDirectory)
+                .setProject(project)
+                .setSourceDirectories(getSourceDirectories())
+                .setResources(resources)
+                .setTestResources(testResources)
+                .setSuppressionsLocation(suppressionsLocation)
+                .setTestSourceDirectories(getTestSourceDirectories())
+                .setConfigLocation(effectiveConfigLocation)
+                .setConfigurationArtifacts(collectArtifacts("config"))
+                .setPropertyExpansion(propertyExpansion)
+                .setHeaderLocation(headerLocation)
+                .setLicenseArtifacts(collectArtifacts("license"))
+                .setCacheFile(cacheFile)
+                .setSuppressionsFileExpression(suppressionsFileExpression)
+                .setEncoding(inputEncoding)
+                .setPropertiesLocation(propertiesLocation)
+                .setOmitIgnoredModules(omitIgnoredModules);
     }
 
     private void checkDeprecatedParameterUsage(Object parameter, String name, String replacement)

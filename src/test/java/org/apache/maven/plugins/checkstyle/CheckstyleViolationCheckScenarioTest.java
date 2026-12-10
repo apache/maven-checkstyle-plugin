@@ -33,6 +33,7 @@ import org.apache.maven.api.plugin.testing.InjectMojo;
 import org.apache.maven.api.plugin.testing.MojoParameter;
 import org.apache.maven.api.plugin.testing.MojoTest;
 import org.apache.maven.model.Build;
+import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
@@ -540,6 +541,84 @@ public class CheckstyleViolationCheckScenarioTest {
         verifyNoInteractions(buildContext);
     }
 
+    /** #308: the violations are written as XPath suppressions, and the build does not fail on them. */
+    @Basedir("/check-scenarios/generate-suppressions")
+    @InjectMojo(goal = "generate-suppressions", pom = "pom.xml")
+    @Test
+    public void testGenerateSuppressions(GenerateSuppressionsMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, "The build must not fail on violations");
+        File suppressions = new File(project.getBasedir(), "target/checkstyle-xpath-suppressions.xml");
+        String text = new String(Files.readAllBytes(suppressions.toPath()), StandardCharsets.UTF_8);
+        assertTrue(text.contains("<suppressions>"), () -> "Unexpected suppressions: " + text);
+        assertEquals(3, count(text, "<suppress-xpath"), () -> "Unexpected suppressions: " + text);
+        assertEquals(2, count(text, "checks=\"LeftCurlyCheck\""), () -> "Unexpected suppressions: " + text);
+        assertTrue(
+                text.contains("checks=\"EmptyStatementCheck\"")
+                        && text.contains("files=\"MyClass.java\"")
+                        && text.contains("query=\"/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='MyClass']]/OBJBLOCK\""),
+                () -> "Unexpected suppressions: " + text);
+        assertTrue(
+                execution.output.contains("Wrote 3 XPath suppressions to " + suppressions),
+                () -> "Missing the result in: " + execution.output);
+    }
+
+    /** #308: without violations the file is empty, and the log says so. */
+    @Basedir("/check-scenarios/generate-suppressions")
+    @InjectMojo(goal = "generate-suppressions", pom = "pom.xml")
+    @MojoParameter(name = "excludes", value = "**/MyClass.java")
+    @Test
+    public void testGenerateSuppressionsWithoutViolations(GenerateSuppressionsMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, "The build must not fail");
+        File suppressions = new File(project.getBasedir(), "target/checkstyle-xpath-suppressions.xml");
+        assertEquals(0, suppressions.length(), "An empty file is written");
+        assertTrue(
+                execution.output.contains("No violations to suppress, the XPath suppressions file is empty"),
+                () -> "Missing the result in: " + execution.output);
+    }
+
+    /**
+     * #308: a generated file suppresses the violations through the SuppressionXpathFilter module of the
+     * configuration. The file is the one {@link #testGenerateSuppressions} generates.
+     */
+    @Basedir("/check-scenarios/xpath-suppressions-adopted")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testGeneratedSuppressionsAreApplied(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, () -> "The violations are suppressed: " + execution.output);
+        assertTrue(
+                execution.output.contains("You have 0 Checkstyle violations."),
+                () -> "Unexpected output: " + execution.output);
+    }
+
+    /** #308: the suppressionsLocation parameter reads SuppressionFilter files: it loads a generated XPath file but suppresses nothing. */
+    @Basedir("/check-scenarios/generate-suppressions")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(
+            name = "suppressionsLocation",
+            value = "../xpath-suppressions-adopted/checkstyle-xpath-suppressions.xml")
+    @Test
+    public void testGeneratedSuppressionsAsSuppressionsLocation(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "You have 3 Checkstyle violations (error: 3).",
+                execution.failure(MojoFailureException.class).getMessage());
+    }
+
     private static String causeMessages(Throwable failure) {
         StringBuilder messages = new StringBuilder();
         for (Throwable t = failure; t != null; t = t.getCause()) {
@@ -583,7 +662,7 @@ public class CheckstyleViolationCheckScenarioTest {
     /**
      * Runs the mojo, recording what it logs and what the executor writes to the standard error stream.
      */
-    private static Execution execute(CheckstyleViolationCheckMojo mojo) throws Exception {
+    private static Execution execute(AbstractMojo mojo) throws Exception {
         StringBuilder pluginLog = new StringBuilder();
         mojo.setLog(new RecordingLog(pluginLog));
 
