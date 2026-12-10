@@ -359,6 +359,118 @@ public class CheckstyleReportScenarioTest {
         assertTrue(html.contains("<h2>Details</h2>"), () -> "Details section is missing: " + html);
     }
 
+    /** GH-605: a ruleset in the project is named relative to the project and linked to a copy. */
+    @Basedir("/report-scenarios/ruleset-link")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "configLocation", value = "src/main/config/rules.xml")
+    @Test
+    public void testRulesetInProject(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertIntro(mojo, "src/main/config/rules.xml", "checkstyle-config.xml");
+        assertTrue(readCopy(mojo, "checkstyle-config.xml").contains("FileTabCharacter"));
+    }
+
+    /** GH-605: the absolute path of a ruleset in the project is shortened to the path in the project. */
+    @Basedir("/report-scenarios/ruleset-link")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testAbsoluteRulesetInProject(CheckstyleReport mojo) throws Exception {
+        File ruleset = new File(testMavenProject.getBasedir(), "src/main/config/rules.xml");
+        setVariableValueToObject(mojo, "configLocation", ruleset.getAbsolutePath());
+
+        mojo.execute();
+
+        assertIntro(mojo, "src/main/config/rules.xml", "checkstyle-config.xml");
+        assertFalse(readReport(mojo).contains(testMavenProject.getBasedir().getAbsolutePath()));
+    }
+
+    /** GH-605: a ruleset outside the project is named by its file name, not by its path. */
+    @Basedir("/report-scenarios/ruleset-link")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testRulesetOutsideProject(CheckstyleReport mojo) throws Exception {
+        File ruleset =
+                new File(testMavenProject.getBasedir().getParentFile(), "ruleset-link-outside/outside-rules.xml");
+        assertTrue(ruleset.isFile(), () -> "File exists: " + ruleset);
+        setVariableValueToObject(mojo, "configLocation", ruleset.getAbsolutePath());
+
+        mojo.execute();
+
+        assertIntro(mojo, "outside-rules.xml", "checkstyle-config.xml");
+        assertTrue(readCopy(mojo, "checkstyle-config.xml").contains("NewlineAtEndOfFile"));
+        String html = readReport(mojo);
+        assertFalse(
+                html.contains(ruleset.getParentFile().getAbsolutePath()),
+                () -> "The path of the ruleset is in the report: " + html);
+        assertFalse(
+                html.contains(testMavenProject.getBasedir().getParentFile().getAbsolutePath()),
+                () -> "A path of the build machine is in the report: " + html);
+    }
+
+    /** GH-605: a file URL is a path of the build machine, too. */
+    @Basedir("/report-scenarios/ruleset-link")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testFileUrlRuleset(CheckstyleReport mojo) throws Exception {
+        File ruleset =
+                new File(testMavenProject.getBasedir().getParentFile(), "ruleset-link-outside/outside-rules.xml");
+        setVariableValueToObject(mojo, "configLocation", ruleset.toURI().toString());
+
+        mojo.execute();
+
+        assertIntro(mojo, "outside-rules.xml", "checkstyle-config.xml");
+        assertTrue(readCopy(mojo, "checkstyle-config.xml").contains("NewlineAtEndOfFile"));
+    }
+
+    /** GH-605: a ruleset from the classpath keeps its name and is linked to a copy. */
+    @Basedir("/report-scenarios/ruleset-link")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testClasspathRuleset(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertIntro(mojo, "sun_checks.xml", "checkstyle-config.xml");
+        assertTrue(readCopy(mojo, "checkstyle-config.xml").contains("name=\"Checker\""));
+    }
+
+    /** GH-605: inline rules are named by the file the plugin writes them to, in the project. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-357")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testInlineRulesRuleset(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertIntro(mojo, "target/checkstyle-rules.xml", "checkstyle-config.xml");
+        assertEquals(read(mojo, "target/checkstyle-rules.xml"), readCopy(mojo, "checkstyle-config.xml"));
+    }
+
+    /** GH-605: the ruleset is neither linked nor copied if linkRuleset is off. */
+    @Basedir("/report-scenarios/ruleset-link")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "configLocation", value = "src/main/config/rules.xml")
+    @MojoParameter(name = "linkRuleset", value = "false")
+    @Test
+    public void testRulesetWithoutLink(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = readReport(mojo);
+        assertTrue(html.contains("with src/main/config/rules.xml ruleset."), () -> "Unexpected report: " + html);
+        assertFalse(new File(mojo.getReportOutputDirectory(), "checkstyle-config.xml").exists());
+    }
+
+    private void assertIntro(CheckstyleReport mojo, String name, String link) throws IOException {
+        String html = readReport(mojo);
+        String intro = "with <a href=\"" + link + "\">" + name + "</a> ruleset.";
+        assertTrue(html.contains(intro), () -> "Expected '" + intro + "' in: " + html);
+    }
+
+    private static String readCopy(CheckstyleReport mojo, String name) throws IOException {
+        File copy = new File(mojo.getReportOutputDirectory(), name);
+        assertTrue(copy.isFile(), () -> "File exists: " + copy);
+        return new String(Files.readAllBytes(copy.toPath()), StandardCharsets.UTF_8);
+    }
+
     private static String readReport(CheckstyleReport mojo) throws IOException {
         return new String(
                 Files.readAllBytes(new File(mojo.getReportOutputDirectory(), mojo.getOutputPath() + ".html").toPath()),

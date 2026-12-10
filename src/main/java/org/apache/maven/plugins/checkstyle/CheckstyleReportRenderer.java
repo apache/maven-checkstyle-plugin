@@ -19,11 +19,15 @@
 package org.apache.maven.plugins.checkstyle;
 
 import java.io.File;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import com.puppycrawl.tools.checkstyle.ModuleFactory;
 import com.puppycrawl.tools.checkstyle.PackageNamesLoader;
@@ -48,6 +52,8 @@ import org.codehaus.plexus.i18n.I18N;
  * Generate a report based on CheckstyleResults.
  */
 public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
+    private static final Pattern URL_SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]+:");
+
     private static final int TEXT_SIMPLE = 1;
     private static final int TEXT_TITLE = 2;
     private static final int TEXT_ABBREV = 3;
@@ -81,6 +87,8 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     private List<String> treeWalkerNames = Collections.singletonList("TreeWalker");
 
     private final String ruleset;
+
+    private String rulesetLink;
 
     private final CheckstyleResults results;
 
@@ -149,7 +157,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             sink.text(version);
         }
         sink.text(" ");
-        sink.text(String.format(getI18nString("ruleset"), ruleset));
+        renderRuleset();
         sink.text(".");
         sink.paragraph_();
 
@@ -162,6 +170,74 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         renderDetailsSection();
 
         endSection();
+    }
+
+    /**
+     * Renders the ruleset of the intro sentence. The ruleset is a link if the report has a copy of it.
+     */
+    private void renderRuleset() {
+        String name = displayRuleset(ruleset, project.getBasedir());
+        String format = getI18nString("ruleset");
+        int placeholder = format.indexOf("%s");
+        if (rulesetLink == null || placeholder < 0 || format.contains("%%")) {
+            sink.text(String.format(format, name));
+            return;
+        }
+        sink.text(format.substring(0, placeholder));
+        sink.link(rulesetLink);
+        sink.text(name);
+        sink.link_();
+        sink.text(format.substring(placeholder + 2));
+    }
+
+    /**
+     * Names a ruleset location in the report without exposing the file system of the build machine: a file in the
+     * project is shown relative to the project, any other file by its name. Classpath resources and URLs are shown as
+     * they are.
+     *
+     * @param location the configured location of the ruleset
+     * @param basedir the base directory of the project
+     * @return the text to show
+     */
+    static String displayRuleset(String location, File basedir) {
+        if (location == null) {
+            return null;
+        }
+        File file = null;
+        if (URL_SCHEME.matcher(location).find()) {
+            if (location.regionMatches(true, 0, "file:", 0, 5)) {
+                try {
+                    file = new File(new URI(location));
+                } catch (URISyntaxException | IllegalArgumentException e) {
+                    // not a hierarchical file URL, there is no path to hide
+                    return location;
+                }
+            } else {
+                return location;
+            }
+        } else if (new File(location).isAbsolute()) {
+            file = new File(location);
+        }
+        if (file == null) {
+            return location;
+        }
+        if (basedir != null) {
+            Path base = basedir.toPath().toAbsolutePath().normalize();
+            Path path = file.toPath().toAbsolutePath().normalize();
+            if (path.startsWith(base) && !path.equals(base)) {
+                return base.relativize(path).toString().replace('\\', '/');
+            }
+        }
+        return file.getName();
+    }
+
+    /**
+     * Link the ruleset of the intro sentence to a copy of the ruleset.
+     *
+     * @param rulesetLink the location of the copy, relative to the report, or {@code null} for no link
+     */
+    public void setRulesetLink(String rulesetLink) {
+        this.rulesetLink = rulesetLink;
     }
 
     /**

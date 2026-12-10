@@ -164,7 +164,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         if (suppressionFilter != null) {
             checker.addFilter(suppressionFilter);
         }
-        Configuration configuration = getConfiguration(request);
+        String configFile = getConfigFile(request);
+        Configuration configuration = getConfiguration(request, configFile);
         checker.configure(configuration);
 
         AuditListener listener = request.getListener();
@@ -233,7 +234,9 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             }
         }
 
-        return checkerListener.getResults();
+        CheckstyleResults results = checkerListener.getResults();
+        results.setConfigurationFile(new File(configFile));
+        return results;
     }
 
     protected void addSourceDirectory(
@@ -273,13 +276,17 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
     @Override
     public Configuration getConfiguration(CheckstyleExecutorRequest request) throws CheckstyleExecutorException {
+        return getConfiguration(request, getConfigFile(request));
+    }
+
+    private Configuration getConfiguration(CheckstyleExecutorRequest request, String configFile)
+            throws CheckstyleExecutorException {
         try {
             // Checkstyle will always use the context classloader in order
             // to load resources (dtds),
             // so we have to fix it
             ClassLoader checkstyleClassLoader = PackageNamesLoader.class.getClassLoader();
             Thread.currentThread().setContextClassLoader(checkstyleClassLoader);
-            String configFile = getConfigFile(request);
             Properties overridingProperties = getOverridingProperties(request);
             IgnoredModulesOptions omitIgnoredModules;
             if (request.isOmitIgnoredModules()) {

@@ -24,7 +24,9 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -356,6 +358,17 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     private boolean showRulesWithoutViolation;
 
     /**
+     * Specifies if the configuration that Checkstyle used is copied next to the report, and the ruleset named in the
+     * report links to the copy. The copy is named <code>checkstyle-config.xml</code>, or
+     * <code>checkstyle-aggregate-config.xml</code> for the aggregate report. It is the file that
+     * <code>${project.build.directory}/checkstyle-checker.xml</code> already holds.
+     *
+     * @since 3.7.0
+     */
+    @Parameter(property = "checkstyle.linkRuleset", defaultValue = "true")
+    private boolean linkRuleset;
+
+    /**
      * Specifies if the Severity summary should be enabled or not.
      */
     @Parameter(property = "checkstyle.enable.severity.summary", defaultValue = "true")
@@ -591,6 +604,9 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
             if (treeWalkerNames != null) {
                 r.setTreeWalkerNames(treeWalkerNames);
             }
+            if (linkRuleset) {
+                r.setRulesetLink(copyConfiguration(results));
+            }
             r.render();
         } catch (CheckstyleException e) {
             throw new MavenReportException("Failed during checkstyle configuration", e);
@@ -600,6 +616,32 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
             // be sure to restore original context classloader
             Thread.currentThread().setContextClassLoader(currentClassLoader);
         }
+    }
+
+    /**
+     * Copies the configuration of the execution into the report output directory.
+     *
+     * @param results the results of the execution
+     * @return the name of the copy, relative to the report, or {@code null} if there is nothing to copy
+     * @throws MavenReportException if the copy fails
+     */
+    private String copyConfiguration(CheckstyleResults results) throws MavenReportException {
+        File configurationFile = results.getConfigurationFile();
+        File outputDirectory = getReportOutputDirectory();
+        if (configurationFile == null || !configurationFile.isFile() || outputDirectory == null) {
+            return null;
+        }
+        String name = getOutputPath() + "-config.xml";
+        try {
+            Files.createDirectories(outputDirectory.toPath());
+            Files.copy(
+                    configurationFile.toPath(),
+                    new File(outputDirectory, name).toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new MavenReportException("Failed to copy the Checkstyle configuration to " + outputDirectory, e);
+        }
+        return name;
     }
 
     private void checkDeprecatedParameterUsage(Object parameter, String name, String replacement)

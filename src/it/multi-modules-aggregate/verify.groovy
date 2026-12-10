@@ -29,6 +29,11 @@ content = new File(basedir, 'target/site/checkstyle-aggregate.html').text
 assert content.contains('org/apache/maven/plugins/checkstyle/its/App.java')
 assert content.contains('org/apache/maven/plugins/checkstyle/its/AppTest.java')
 
+// GH-605: the ruleset is named relative to the project and linked to a copy next to the report
+assert content.contains('with <a href="checkstyle-aggregate-config.xml">maven_checks.xml</a> ruleset.')
+assert new File(basedir, 'target/site/checkstyle-aggregate-config.xml').text == new File(basedir, 'maven_checks.xml').text
+assert !content.contains(basedir.parentFile.absolutePath)
+
 // by default, the rules section lists only the rules with violations
 assert !content.contains('UpperEll')
 
