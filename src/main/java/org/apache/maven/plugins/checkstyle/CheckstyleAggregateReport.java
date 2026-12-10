@@ -21,11 +21,11 @@ package org.apache.maven.plugins.checkstyle;
 import javax.inject.Inject;
 import javax.inject.Named;
 
+import org.apache.maven.plugins.annotations.Execute;
+import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutor;
-import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutorRequest;
-import org.apache.maven.reporting.MavenReportException;
 import org.codehaus.plexus.i18n.I18N;
 import org.codehaus.plexus.resource.ResourceManager;
 
@@ -33,78 +33,23 @@ import org.codehaus.plexus.resource.ResourceManager;
  * A reporting task that performs Checkstyle analysis and generates an aggregate
  * HTML report on the violations that Checkstyle finds in a multi-module reactor
  * build.
+ *
+ * <p>The goal forks the lifecycle up to <code>generate-sources</code>, so that the source roots
+ * which modules add during their build are part of the report, also when it runs as part of
+ * <code>mvn site</code>. Use <code>checkstyle:checkstyle-aggregate-no-fork</code> if the build
+ * already ran the phases that add the sources.</p>
  */
+@Execute(phase = LifecyclePhase.GENERATE_SOURCES)
 @Mojo(
         name = "checkstyle-aggregate",
         aggregator = true,
         requiresDependencyResolution = ResolutionScope.COMPILE,
         threadSafe = true)
-public class CheckstyleAggregateReport extends AbstractCheckstyleReport {
+public class CheckstyleAggregateReport extends AbstractCheckstyleAggregateReport {
 
     @Inject
     public CheckstyleAggregateReport(
             ResourceManager locator, @Named("default") CheckstyleExecutor checkstyleExecutor, I18N i18n) {
         super(locator, checkstyleExecutor, i18n);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    protected CheckstyleExecutorRequest createRequest() throws MavenReportException {
-        CheckstyleExecutorRequest request = new CheckstyleExecutorRequest();
-        request.setAggregate(true)
-                .setReactorProjects(reactorProjects)
-                .setConsoleListener(getConsoleListener())
-                .setConsoleOutput(consoleOutput)
-                .setExcludes(excludes)
-                .setFailsOnError(failsOnError)
-                .setViolationSeverity(violationSeverity)
-                .setIncludes(includes)
-                .setResourceIncludes(resourceIncludes)
-                .setResourceExcludes(resourceExcludes)
-                .setIncludeResources(includeResources)
-                .setIncludeTestResources(includeTestResources)
-                .setIncludeTestSourceDirectory(includeTestSourceDirectory)
-                .setListener(getListener())
-                .setProject(project)
-                .setSourceDirectories(getSourceDirectories())
-                .setResources(resources)
-                .setTestResources(testResources)
-                .setSuppressionsLocation(suppressionsLocation)
-                .setTestSourceDirectories(getTestSourceDirectories())
-                .setPropertyExpansion(propertyExpansion)
-                .setHeaderLocation(headerLocation)
-                .setCacheFile(cacheFile)
-                .setSuppressionsFileExpression(suppressionsFileExpression)
-                .setEncoding(getInputEncoding())
-                .setPropertiesLocation(propertiesLocation);
-        return request;
-    }
-
-    /**
-     * @deprecated use {@link #getOutputPath()} instead
-     */
-    @Override
-    @Deprecated
-    public String getOutputName() {
-        return getOutputPath();
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public String getOutputPath() {
-        return "checkstyle-aggregate";
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public boolean canGenerateReport() {
-        // TODO: would be good to scan the files here
-        return !skip && project.isExecutionRoot() && reactorProjects.size() > 1;
     }
 }

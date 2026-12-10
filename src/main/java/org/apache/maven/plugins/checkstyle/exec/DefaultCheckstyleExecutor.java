@@ -133,17 +133,17 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
         if (request.isAggregate()) {
             for (MavenProject childProject : request.getReactorProjects()) {
-                sourceDirectories =
-                        new ArrayList<>(childProject.getCompileSourceRoots().size());
-                List<String> compileSourceRoots = childProject.getCompileSourceRoots();
+                // the execution project carries the source roots that a forked lifecycle added
+                MavenProject executionProject = childProject.getExecutionProject();
+                List<String> compileSourceRoots = executionProject.getCompileSourceRoots();
+                sourceDirectories = new ArrayList<>(compileSourceRoots.size());
                 for (String compileSourceRoot : compileSourceRoots) {
                     sourceDirectories.add(new File(compileSourceRoot));
                 }
                 sourceDirectoriesByProject.put(childProject, sourceDirectories);
 
-                testSourceDirectories =
-                        new ArrayList<>(childProject.getTestCompileSourceRoots().size());
-                List<String> testCompileSourceRoots = childProject.getTestCompileSourceRoots();
+                List<String> testCompileSourceRoots = executionProject.getTestCompileSourceRoots();
+                testSourceDirectories = new ArrayList<>(testCompileSourceRoots.size());
                 for (String testCompileSourceRoot : testCompileSourceRoots) {
                     testSourceDirectories.add(new File(testCompileSourceRoot));
                 }
@@ -590,17 +590,19 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         Set<File> files = new LinkedHashSet<>();
         if (request.isAggregate()) {
             for (MavenProject project : request.getReactorProjects()) {
+                // the execution project carries the source roots that a forked lifecycle added
+                MavenProject executionProject = project.getExecutionProject();
                 Set<File> sourceDirectories = new LinkedHashSet<>();
 
                 // CompileSourceRoots are absolute paths
-                List<String> compileSourceRoots = project.getCompileSourceRoots();
+                List<String> compileSourceRoots = executionProject.getCompileSourceRoots();
                 for (String compileSourceRoot : compileSourceRoots) {
                     sourceDirectories.add(new File(compileSourceRoot));
                 }
 
                 Set<File> testSourceDirectories = new LinkedHashSet<>();
                 // CompileSourceRoots are absolute paths
-                List<String> testCompileSourceRoots = project.getTestCompileSourceRoots();
+                List<String> testCompileSourceRoots = executionProject.getTestCompileSourceRoots();
                 for (String testCompileSourceRoot : testCompileSourceRoots) {
                     testSourceDirectories.add(new File(testCompileSourceRoot));
                 }

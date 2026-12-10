@@ -64,14 +64,15 @@ Rulesets from older plugin versions are listed on the [Predefined Rulesets](./co
 Goals Overview
 --------------
 
-The Checkstyle Plugin has three goals:
+The Checkstyle Plugin has four goals:
 
 - [checkstyle:check](./check-mojo.html) performs Checkstyle analysis and logs violations to the console.
   It fails the build on violations by default, and binds to the `verify` phase.
   It can also re-use the result of an earlier `checkstyle:checkstyle` run.
 - [checkstyle:checkstyle](./checkstyle-mojo.html) is a reporting goal that performs Checkstyle analysis and generates a report on violations.
-- [checkstyle:checkstyle-aggregate](./checkstyle-aggregate-mojo.html) is a reporting goal that generates one report for all modules of a multi-module build.
-  Run it from the root project.
+- [checkstyle:checkstyle-aggregate](./checkstyle-aggregate-mojo.html) is a reporting goal that generates one report for all modules of a multi-module build. It forks the lifecycle up to `generate-sources`, so it includes source roots that modules add during their build.
+- [checkstyle:checkstyle-aggregate-no-fork](./checkstyle-aggregate-no-fork-mojo.html) is the same report without the forked lifecycle, for builds that already ran the phases that add sources.
+  Both aggregate goals run from the root project.
 
 [checkstyle:help](./help-mojo.html) lists the goals and their parameters.
 

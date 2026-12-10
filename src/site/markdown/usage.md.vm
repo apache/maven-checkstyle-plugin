@@ -82,13 +82,14 @@ List the reports you want in a `<reportSet>`:
 </project>
 ```
 
-The `checkstyle-aggregate` report reads the compile source roots of each module and does not run any lifecycle phase itself.
-During `mvn site`, it runs in the root project before the modules build.
-Source roots that a module adds during its own build, for example with the `add-source` goal of the Build Helper Maven Plugin or with a code generator, are not known yet, and the report leaves those files out.
-To include them, run the report in the same invocation after the phase that adds the sources:
+The `checkstyle-aggregate` report forks the lifecycle up to the `generate-sources` phase, so it also checks source roots that modules add during their build, for example with the `add-source` goal of the Build Helper Maven Plugin or with a code generator.
+This applies to `mvn site` as well as to `mvn checkstyle:checkstyle-aggregate`, and each module runs the phases up to `generate-sources` once more for the report.
+
+If the build has already run the phases that add the sources, use the `checkstyle-aggregate-no-fork` report instead.
+Available since 3.7.0, it does not fork and reads the source roots the modules have when it runs:
 
 ```shell
-mvn compile checkstyle:checkstyle-aggregate
+mvn compile checkstyle:checkstyle-aggregate-no-fork
 ```
 
 Generate Checkstyle Report As Standalone
