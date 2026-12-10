@@ -32,8 +32,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.puppycrawl.tools.checkstyle.DefaultLogger;
 import com.puppycrawl.tools.checkstyle.SarifLogger;
@@ -65,6 +67,8 @@ import org.codehaus.plexus.util.StringUtils;
 import org.codehaus.plexus.util.xml.pull.MXParser;
 import org.codehaus.plexus.util.xml.pull.XmlPullParser;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
+import org.sonatype.plexus.build.incremental.BuildContext;
+import org.sonatype.plexus.build.incremental.DefaultBuildContext;
 
 /**
  * Performs Checkstyle analysis and outputs violations or a count of violations
@@ -519,9 +523,13 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      */
     protected final CheckstyleExecutor checkstyleExecutor;
 
+    private final BuildContext buildContext;
+
     @Inject
-    public CheckstyleViolationCheckMojo(final @Named("default") CheckstyleExecutor checkstyleExecutor) {
+    public CheckstyleViolationCheckMojo(
+            final @Named("default") CheckstyleExecutor checkstyleExecutor, final BuildContext buildContext) {
         this.checkstyleExecutor = checkstyleExecutor;
+        this.buildContext = buildContext;
     }
 
     /**
@@ -628,6 +636,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             final List<Violation> violationsList = getViolations(xpp);
             long violationCount = countViolations(violationsList);
             printViolations(violationsList);
+            reportViolationsToBuildContext(violationsList);
 
             String msg = "You have " + violationCount + " Checkstyle violation"
                     + (violationCount > 1 || violationCount == 0 ? "s" : "") + ".";
@@ -752,6 +761,54 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                             violation.getMessage());
                     log(violation.getSeverity(), message);
                 });
+    }
+
+    /**
+     * Reports each counted violation to the IDE through the {@link BuildContext}, so that it shows as a marker on its
+     * file and line. The default build context only logs the message, which the console output already contains, so
+     * nothing is reported to it.
+     */
+    private void reportViolationsToBuildContext(List<Violation> violations) {
+        if (DefaultBuildContext.class.equals(buildContext.getClass())) {
+            return;
+        }
+
+        List<RuleUtil.Matcher> ignores =
+                violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
+
+        Set<File> cleared = new HashSet<>();
+        for (Violation violation : violations) {
+            if (!reachesViolationSeverity(violation.getSeverity()) || ignore(ignores, violation.getSource())) {
+                continue;
+            }
+
+            File file = new File(violation.getFile());
+            if (!file.isAbsolute()) {
+                file = new File(project.getBasedir(), violation.getFile());
+            }
+            if (cleared.add(file)) {
+                buildContext.removeMessages(file);
+            }
+
+            buildContext.addMessage(
+                    file,
+                    toInt(violation.getLine()),
+                    toInt(violation.getColumn()),
+                    violation.getRuleName() + ": " + violation.getMessage(),
+                    "error".equals(violation.getSeverity())
+                            ? BuildContext.SEVERITY_ERROR
+                            : BuildContext.SEVERITY_WARNING,
+                    null);
+        }
+    }
+
+    /** Returns the number, or 0 (unknown to the {@link BuildContext}) if there is none, like for no column. */
+    private static int toInt(String number) {
+        try {
+            return Math.max(Integer.parseInt(number), 0);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private void log(String severity, String message) {

@@ -41,6 +41,8 @@ import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.sonatype.plexus.build.incremental.BuildContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,6 +50,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Runs <code>checkstyle:check</code> against the scenarios in <code>src/test/resources/check-scenarios</code>, with
@@ -64,6 +76,13 @@ public class CheckstyleViolationCheckScenarioTest {
 
     @Inject
     private MavenProject project;
+
+    private final BuildContext buildContext = mock(BuildContext.class);
+
+    @Provides
+    public BuildContext getBuildContext() {
+        return buildContext;
+    }
 
     /**
      * The scenarios are copied to <code>target/test-classes</code> and write their own <code>target</code> directory,
@@ -408,6 +427,61 @@ public class CheckstyleViolationCheckScenarioTest {
         assertTrue(
                 text.contains("'{' at column 1 should be on the previous line. [LeftCurly]"),
                 () -> "Unexpected plain output: " + text);
+    }
+
+    /** MCHECKSTYLE-675: an error is reported to the build context with its file, line and column. */
+    @Basedir("/check-scenarios/check-fail")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testViolationIsReportedToBuildContext(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        execution.failure(MojoFailureException.class);
+        File file = new File(project.getBasedir(), "src/main/java/org/MyClass.java");
+        verify(buildContext).removeMessages(file);
+        ArgumentCaptor<Integer> line = ArgumentCaptor.forClass(Integer.class);
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(buildContext)
+                .addMessage(
+                        eq(file),
+                        line.capture(),
+                        anyInt(),
+                        message.capture(),
+                        eq(BuildContext.SEVERITY_ERROR),
+                        isNull());
+        String logged = "MyClass.java:[" + line.getValue() + ",";
+        assertTrue(execution.output.contains(logged), () -> "Line " + line.getValue() + " not in: " + execution.output);
+        assertTrue(message.getValue().contains("LeftCurly"), () -> "Unexpected message: " + message.getValue());
+    }
+
+    /** MCHECKSTYLE-675: with a violation severity of warning, the warnings are reported with the warning severity. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-268")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testWarningIsReportedToBuildContext(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        execute(mojo).failure(MojoFailureException.class);
+
+        verify(buildContext, never())
+                .addMessage(any(), anyInt(), anyInt(), anyString(), eq(BuildContext.SEVERITY_ERROR), any());
+        verify(buildContext, times(3))
+                .addMessage(any(), anyInt(), anyInt(), anyString(), eq(BuildContext.SEVERITY_WARNING), isNull());
+    }
+
+    /** MCHECKSTYLE-675: without a violation, nothing is reported to the build context. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-412")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testNoMessageWithoutViolation(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
+        verifyNoInteractions(buildContext);
     }
 
     private static String causeMessages(Throwable failure) {
