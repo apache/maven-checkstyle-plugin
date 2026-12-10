@@ -170,7 +170,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      * Print the absolute path of the file of each violation logged to the console, instead of its path relative to
      * the base directory of the project. Many IDE terminals make absolute paths clickable.
      *
-     * @since 3.6.1
+     * @since 3.7.0
      */
     @Parameter(property = "checkstyle.printAbsolutePaths", defaultValue = "false")
     private boolean printAbsolutePaths;
