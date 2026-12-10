@@ -26,6 +26,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.reflect.Constructor;
 import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -47,6 +49,8 @@ import com.puppycrawl.tools.checkstyle.ConfigurationLoader.IgnoredModulesOptions
 import com.puppycrawl.tools.checkstyle.DefaultConfiguration;
 import com.puppycrawl.tools.checkstyle.PackageNamesLoader;
 import com.puppycrawl.tools.checkstyle.PropertiesExpander;
+import com.puppycrawl.tools.checkstyle.XpathFileGeneratorAstFilter;
+import com.puppycrawl.tools.checkstyle.XpathFileGeneratorAuditListener;
 import com.puppycrawl.tools.checkstyle.api.AuditEvent;
 import com.puppycrawl.tools.checkstyle.api.AuditListener;
 import com.puppycrawl.tools.checkstyle.api.CheckstyleException;
@@ -169,7 +173,16 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             checker.addFilter(suppressionFilter);
         }
         Configuration configuration = getConfiguration(request);
+
+        AuditListener xpathListener = null;
+        if (request.getXpathSuppressionsFile() != null) {
+            xpathListener = addXpathSuppressionsGeneration(configuration, request.getXpathSuppressionsFile());
+        }
         checker.configure(configuration);
+
+        if (xpathListener != null) {
+            checker.addListener(xpathListener);
+        }
 
         AuditListener listener = request.getListener();
 
@@ -316,6 +329,70 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
         @Override
         public void addException(AuditEvent event, Throwable throwable) {}
+    }
+
+    /**
+     * Does what the Checkstyle command line does for <code>--generate-xpath-suppression</code>: adds the
+     * {@code XpathFileGeneratorAstFilter} to the {@code TreeWalker} module and returns the
+     * {@code XpathFileGeneratorAuditListener} that writes the suppressions.
+     * <p>
+     * The listener is created by reflection: its constructor takes {@code OutputStreamOptions} of
+     * {@code AutomaticBean} in Checkstyle 9 but of {@code AbstractAutomaticBean} since Checkstyle 10, and the plugin
+     * is compiled against only one of them.
+     *
+     * @param configuration the root module configuration, changed in place
+     * @param file the file to write
+     * @return the listener
+     */
+    private AuditListener addXpathSuppressionsGeneration(Configuration configuration, File file)
+            throws CheckstyleExecutorException {
+        Configuration treeWalker = null;
+        for (Configuration child : configuration.getChildren()) {
+            if ("TreeWalker".equals(child.getName())) {
+                treeWalker = child;
+                break;
+            }
+        }
+        if (treeWalker instanceof DefaultConfiguration) {
+            DefaultConfiguration filter = new DefaultConfiguration(XpathFileGeneratorAstFilter.class.getName());
+            filter.addProperty("tabWidth", getTabWidth(configuration));
+            ((DefaultConfiguration) treeWalker).addChild(filter);
+        } else {
+            logger.warn("The configuration has no TreeWalker module, so no XPath suppressions can be generated.");
+        }
+
+        File parent = file.getAbsoluteFile().getParentFile();
+        try {
+            Files.createDirectories(parent.toPath());
+            OutputStream out = Files.newOutputStream(file.toPath());
+            for (Constructor<?> constructor : XpathFileGeneratorAuditListener.class.getConstructors()) {
+                Class<?>[] types = constructor.getParameterTypes();
+                if (types.length == 2 && OutputStream.class.equals(types[0]) && types[1].isEnum()) {
+                    return (AuditListener) constructor.newInstance(out, enumConstant(types[1], "CLOSE"));
+                }
+            }
+            out.close();
+        } catch (IOException | ReflectiveOperationException e) {
+            throw new CheckstyleExecutorException("Unable to write the XPath suppressions to " + file, e);
+        }
+        throw new CheckstyleExecutorException("This Checkstyle version cannot generate XPath suppressions.");
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object enumConstant(Class<?> type, String name) {
+        return Enum.valueOf((Class<? extends Enum>) type, name);
+    }
+
+    /**
+     * The tab width of the {@code Checker}, which the filter has to share with the {@code TreeWalker} for the
+     * columns in the XPath queries to match; Checkstyle's default is 8.
+     */
+    private static String getTabWidth(Configuration configuration) {
+        try {
+            return configuration.getProperty("tabWidth");
+        } catch (CheckstyleException e) {
+            return "8";
+        }
     }
 
     protected void addSourceDirectory(
