@@ -111,6 +111,7 @@ Check for Violations as Part of the Build
 
 To log violations to the console and fail the build, add an execution of the `check` goal to the `<build>` section.
 Options that you set in the `<reporting>` section do not affect executions in the `<build>` section.
+The `check` goal and the reports leave test sources out by default; set `includeTestSourceDirectory` to `true` to include them.
 
 ```xml
 <project>
