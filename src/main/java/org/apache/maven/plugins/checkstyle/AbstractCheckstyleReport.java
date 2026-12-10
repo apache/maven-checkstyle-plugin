@@ -368,6 +368,15 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     private boolean enableFilesSummary;
 
     /**
+     * Specifies if the Files, Rules and Details sections are left out of the report when they would be empty,
+     * that is when no file has a violation. Sections that are disabled are never rendered.
+     *
+     * @since 3.7.0
+     */
+    @Parameter(property = "checkstyle.hideEmptySections", defaultValue = "false")
+    private boolean hideEmptySections;
+
+    /**
      * The Plugin Descriptor.
      */
     @Parameter(defaultValue = "${plugin}", readonly = true, required = true)
@@ -577,6 +586,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
                     showRulesWithoutViolation,
                     enableSeveritySummary,
                     enableFilesSummary,
+                    hideEmptySections,
                     results);
             if (treeWalkerNames != null) {
                 r.setTreeWalkerNames(treeWalkerNames);

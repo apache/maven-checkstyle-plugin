@@ -68,6 +68,8 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
 
     private final boolean enableFilesSummary;
 
+    private final boolean hideEmptySections;
+
     private final SiteTool siteTool;
 
     private String xrefLocation;
@@ -99,6 +101,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             boolean showRulesWithoutViolation,
             boolean enableSeveritySummary,
             boolean enableFilesSummary,
+            boolean hideEmptySections,
             CheckstyleResults results) {
         super(sink);
         this.i18n = i18n;
@@ -113,6 +116,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         this.showRulesWithoutViolation = showRulesWithoutViolation;
         this.enableSeveritySummary = enableSeveritySummary;
         this.enableFilesSummary = enableFilesSummary;
+        this.hideEmptySections = hideEmptySections;
         this.results = results;
         this.checkstyleConfig = results.getConfiguration();
     }
@@ -204,6 +208,13 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             return;
         }
 
+        // Top level should be the checker.
+        boolean isChecker = "checker".equalsIgnoreCase(checkstyleConfig.getName());
+        List<ConfReference> refs = isChecker ? sortConfiguration(results) : Collections.emptyList();
+        if (hideEmptySections && isChecker && refs.isEmpty()) {
+            return;
+        }
+
         startSection(getI18nString("rules"));
 
         startTable();
@@ -215,10 +226,9 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             getI18nString("column.severity")
         });
 
-        // Top level should be the checker.
-        if ("checker".equalsIgnoreCase(checkstyleConfig.getName())) {
+        if (isChecker) {
             String category = null;
-            for (ConfReference ref : sortConfiguration(results)) {
+            for (ConfReference ref : refs) {
                 renderRuleRow(ref, results, category);
 
                 category = ref.category;
@@ -414,6 +424,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             return;
         }
 
+        if (hideEmptySections && !hasViolations()) {
+            return;
+        }
+
         startSection(getI18nString("files"));
 
         startTable();
@@ -473,6 +487,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     }
 
     private void renderDetailsSection() {
+        if (hideEmptySections && !hasViolations()) {
+            return;
+        }
+
         startSection(getI18nString("details"));
 
         // Sort the files before writing their details to the report
@@ -507,6 +525,18 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         }
 
         endSection();
+    }
+
+    /**
+     * @return <code>true</code> if at least one file has a violation
+     */
+    private boolean hasViolations() {
+        for (String filename : results.getFiles().keySet()) {
+            if (!results.getFileViolations(filename).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void renderFileEvents(List<AuditEvent> eventList, String filename) {
