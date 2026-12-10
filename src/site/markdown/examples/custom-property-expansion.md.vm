@@ -101,3 +101,17 @@ The parameter can point to a file relative to the project directory, a URL, or a
   ...
 </project>
 ```
+
+## Default Properties
+
+Since 3.7.0, the plugin defines the following properties, which are also known from the Eclipse Checkstyle plugin, so
+that a configuration can be shared with the IDE.
+
+| Property | Value |
+|----------|-------|
+| `basedir`, `project_loc` | The base directory of the project. |
+| `config_loc`, `samedir` | The directory that contains the configuration file. Only defined if `configLocation` is a local file, not for a classpath resource, an URL or a file from a dependency. |
+
+For example, `${esc.dollar}{config_loc}/suppressions.xml` refers to a file next to the configuration file.
+
+A value from `propertiesLocation` or `propertyExpansion` with the same name takes precedence over the default.

@@ -29,13 +29,16 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Properties;
 import java.util.stream.Collectors;
 
+import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -127,6 +130,67 @@ class DefaultCheckstyleExecutorTest {
                 expected,
                 new DefaultCheckstyleExecutor(null, null).getFilesToProcess(request),
                 "The order of the source directories must not change the order of the files");
+    }
+
+    @Test
+    void testDefaultPropertiesForLocalConfiguration() throws Exception {
+        File configDirectory = new File(sourceDirectory, "config");
+        assertTrue(configDirectory.mkdirs(), "Unable to create " + configDirectory);
+        File config = new File(configDirectory, "checkstyle.xml");
+        writeFile(config, "<module name=\"Checker\"/>");
+
+        Properties p = getOverridingProperties(config.getAbsolutePath(), null);
+
+        assertEquals(sourceDirectory.getAbsolutePath(), p.getProperty("basedir"));
+        assertEquals(sourceDirectory.getAbsolutePath(), p.getProperty("project_loc"));
+        assertEquals(configDirectory.getAbsolutePath(), p.getProperty("config_loc"));
+        assertEquals(configDirectory.getAbsolutePath(), p.getProperty("samedir"));
+    }
+
+    @Test
+    void testRelativeConfigurationIsResolvedAgainstBasedir() throws Exception {
+        File configDirectory = new File(sourceDirectory, "config");
+        assertTrue(configDirectory.mkdirs(), "Unable to create " + configDirectory);
+        writeFile(new File(configDirectory, "checkstyle.xml"), "<module name=\"Checker\"/>");
+
+        Properties p = getOverridingProperties("config/checkstyle.xml", null);
+
+        assertEquals(configDirectory.getAbsolutePath(), p.getProperty("config_loc"));
+    }
+
+    @Test
+    void testPropertyExpansionOverridesDefaults() throws Exception {
+        File config = new File(sourceDirectory, "checkstyle.xml");
+        writeFile(config, "<module name=\"Checker\"/>");
+
+        Properties p = getOverridingProperties(config.getAbsolutePath(), "config_loc=/custom\nbasedir=/other");
+
+        assertEquals("/custom", p.getProperty("config_loc"));
+        assertEquals("/other", p.getProperty("basedir"));
+        assertEquals(sourceDirectory.getAbsolutePath(), p.getProperty("samedir"));
+    }
+
+    @Test
+    void testNoConfigurationDirectoryForNonFileLocations() throws Exception {
+        for (String location : new String[] {"sun_checks.xml", "https://example.org/checkstyle.xml", "", null}) {
+            Properties p = getOverridingProperties(location, null);
+
+            assertNull(p.getProperty("config_loc"), "config_loc for " + location);
+            assertNull(p.getProperty("samedir"), "samedir for " + location);
+            assertEquals(sourceDirectory.getAbsolutePath(), p.getProperty("basedir"));
+        }
+    }
+
+    private Properties getOverridingProperties(String configLocation, String propertyExpansion) throws Exception {
+        MavenProject project = new MavenProject();
+        project.setFile(new File(sourceDirectory, "pom.xml"));
+
+        CheckstyleExecutorRequest request = new CheckstyleExecutorRequest();
+        request.setProject(project);
+        request.setConfigLocation(configLocation);
+        request.setPropertyExpansion(propertyExpansion);
+
+        return new DefaultCheckstyleExecutor(null, null).getOverridingProperties(request);
     }
 
     private static void writeFile(File file, String content) throws IOException {

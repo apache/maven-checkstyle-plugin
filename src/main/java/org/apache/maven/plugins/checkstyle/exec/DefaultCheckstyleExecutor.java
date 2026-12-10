@@ -27,6 +27,10 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.MalformedURLException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -368,8 +372,10 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         return checkstyleApiPackage == null ? null : checkstyleApiPackage.getImplementationVersion();
     }
 
-    private Properties getOverridingProperties(CheckstyleExecutorRequest request) throws CheckstyleExecutorException {
+    Properties getOverridingProperties(CheckstyleExecutorRequest request) throws CheckstyleExecutorException {
         Properties p = new Properties();
+        // Defaults first, so that propertiesLocation and propertyExpansion can override them.
+        addDefaultProperties(p, request);
         try {
             if (request.getPropertiesLocation() != null) {
                 if (logger.isDebugEnabled()) {
@@ -436,6 +442,50 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         }
 
         return p;
+    }
+
+    /**
+     * Adds the built-in properties known from the Eclipse Checkstyle plugin: <code>basedir</code> and
+     * <code>project_loc</code> (the project base directory), and <code>config_loc</code> and <code>samedir</code>
+     * (the directory of the configuration file, only if that file is a local file).
+     */
+    private void addDefaultProperties(Properties p, CheckstyleExecutorRequest request) {
+        MavenProject project = request.getProject();
+        File basedir = project == null ? null : project.getBasedir();
+        if (basedir != null) {
+            p.setProperty("basedir", basedir.getAbsolutePath());
+            p.setProperty("project_loc", basedir.getAbsolutePath());
+        }
+
+        File configDirectory = getLocalConfigDirectory(request.getConfigLocation(), basedir);
+        if (configDirectory != null) {
+            p.setProperty("config_loc", configDirectory.getAbsolutePath());
+            p.setProperty("samedir", configDirectory.getAbsolutePath());
+        }
+    }
+
+    /**
+     * Returns the directory of the configuration file, or <code>null</code> if the configuration location does not
+     * denote an existing local file (for example a classpath resource, an URL or a file inside a dependency).
+     */
+    private File getLocalConfigDirectory(String configLocation, File basedir) {
+        if (configLocation == null || configLocation.isEmpty()) {
+            return null;
+        }
+        try {
+            Path configPath = Paths.get(configLocation);
+            if (!configPath.isAbsolute() && basedir != null) {
+                configPath = basedir.toPath().resolve(configPath);
+            }
+            if (!Files.isRegularFile(configPath)) {
+                return null;
+            }
+            Path parent = configPath.toAbsolutePath().normalize().getParent();
+            return parent == null ? null : parent.toFile();
+        } catch (InvalidPathException e) {
+            // not a file path, e.g. an URL on Windows
+            return null;
+        }
     }
 
     List<File> getFilesToProcess(CheckstyleExecutorRequest request) throws IOException {
