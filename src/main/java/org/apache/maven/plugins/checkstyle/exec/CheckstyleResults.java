@@ -18,6 +18,7 @@
  */
 package org.apache.maven.plugins.checkstyle.exec;
 
+import java.io.File;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -37,6 +38,8 @@ public class CheckstyleResults {
     private Map<String, List<AuditEvent>> files;
 
     private Configuration configuration;
+
+    private File configurationFile;
 
     public CheckstyleResults() {
         files = new HashMap<>();
@@ -117,5 +120,23 @@ public class CheckstyleResults {
 
     public void setConfiguration(Configuration configuration) {
         this.configuration = configuration;
+    }
+
+    /**
+     * The local copy of the Checkstyle configuration the execution used, as resolved from the configured location.
+     *
+     * @return the configuration file, or {@code null} if the results do not come from an execution
+     * @since 3.7.0
+     */
+    public File getConfigurationFile() {
+        return configurationFile;
+    }
+
+    /**
+     * @param configurationFile the local copy of the Checkstyle configuration the execution used
+     * @since 3.7.0
+     */
+    public void setConfigurationFile(File configurationFile) {
+        this.configurationFile = configurationFile;
     }
 }
