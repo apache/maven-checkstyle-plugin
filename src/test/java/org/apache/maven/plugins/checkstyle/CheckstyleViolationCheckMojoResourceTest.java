@@ -30,6 +30,7 @@ import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutor;
 import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.sonatype.plexus.build.incremental.BuildContext;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -91,7 +92,7 @@ class CheckstyleViolationCheckMojoResourceTest {
         MavenProject resourceProject = new MavenProject();
         resourceProject.setFile(directory.resolve("pom.xml").toFile());
         resourceProject.setPackaging("pom");
-        CheckstyleViolationCheckMojo mojo = new CheckstyleViolationCheckMojo(executor);
+        CheckstyleViolationCheckMojo mojo = new CheckstyleViolationCheckMojo(executor, mock(BuildContext.class));
         setField(mojo, "project", resourceProject);
         setField(mojo, "plugin", pluginDescriptor());
         setField(mojo, "sourceDirectories", Collections.emptyList());
