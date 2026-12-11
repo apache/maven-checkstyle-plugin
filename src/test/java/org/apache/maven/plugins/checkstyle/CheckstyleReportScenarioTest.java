@@ -165,6 +165,43 @@ public class CheckstyleReportScenarioTest {
                 () -> "Unexpected failure: " + failure.getCause().getCause());
     }
 
+    /** MCHECKSTYLE-351: by default, failsOnError ignores the warnings of google_checks.xml. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-351")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testFailsOnErrorIgnoresWarningsByDefault(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertReportGenerated(mojo);
+    }
+
+    /** MCHECKSTYLE-351: with violationSeverity warning, failsOnError fails on the warnings of google_checks.xml. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-351")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "violationSeverity", value = "warning")
+    @Test
+    public void testFailsOnErrorWithViolationSeverityWarning(CheckstyleReport mojo) {
+        MojoExecutionException failure = assertThrows(MojoExecutionException.class, mojo::execute);
+        assertTrue(
+                failure.getCause()
+                        .getCause()
+                        .getMessage()
+                        .contains("There are 3 violations of severity warning or higher reported by Checkstyle"),
+                () -> "Unexpected failure: " + failure.getCause().getCause());
+    }
+
+    /** MCHECKSTYLE-351: an invalid violationSeverity is rejected. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-351")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "violationSeverity", value = "fatal")
+    @Test
+    public void testInvalidViolationSeverity(CheckstyleReport mojo) {
+        MojoExecutionException failure = assertThrows(MojoExecutionException.class, mojo::execute);
+        assertTrue(
+                failure.getCause().getCause().getMessage().contains("Invalid violationSeverity 'fatal'"),
+                () -> "Unexpected failure: " + failure.getCause().getCause());
+    }
+
     /** MCHECKSTYLE-222: a project with resources only gets a report. */
     @Basedir("/report-scenarios/MCHECKSTYLE-222-resources")
     @InjectMojo(goal = "checkstyle", pom = "pom.xml")
