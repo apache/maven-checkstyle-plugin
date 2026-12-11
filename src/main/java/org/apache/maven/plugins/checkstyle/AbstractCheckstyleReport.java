@@ -24,7 +24,6 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -45,6 +44,7 @@ import org.apache.maven.model.PluginManagement;
 import org.apache.maven.model.Resource;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.plugins.annotations.Parameter;
+import org.apache.maven.plugins.checkstyle.exec.BuildDirectoryFilter;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutor;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutorException;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutorRequest;
@@ -231,6 +231,9 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      * Ant-style patterns, matched against the path of a file relative to the resource directory it was found in
      * (for example <code>messages/labels.properties</code> below <code>src/main/resources</code>), not relative to
      * the project base directory. Several patterns can be given, separated by commas.
+     * <p>
+     * Note: see also {@link #excludeGeneratedResources} to exclude generated resource directories under the build
+     * directory.
      *
      * @since 2.11
      */
@@ -490,6 +493,14 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     @Parameter(property = "checkstyle.excludeGeneratedSources", defaultValue = "false")
     private boolean excludeGeneratedSources;
 
+    /**
+     * Specifies whether generated resource files in the build directory should be excluded from Checkstyle.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.excludeGeneratedResources", defaultValue = "false")
+    protected boolean excludeGeneratedResources;
+
     protected ResourceManager locator;
 
     /**
@@ -731,7 +742,8 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
 
     protected List<File> getSourceDirectories() {
         if (sourceDirectories == null) {
-            sourceDirectories = filterBuildTarget(project.getCompileSourceRoots());
+            sourceDirectories = BuildDirectoryFilter.filterDirectories(
+                    project, project.getCompileSourceRoots(), excludeGeneratedSources);
         }
         List<File> sourceDirs = new ArrayList<>(sourceDirectories.size());
         for (String sourceDir : sourceDirectories) {
@@ -742,7 +754,8 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
 
     protected List<File> getTestSourceDirectories() {
         if (testSourceDirectories == null) {
-            testSourceDirectories = filterBuildTarget(project.getTestCompileSourceRoots());
+            testSourceDirectories = BuildDirectoryFilter.filterDirectories(
+                    project, project.getTestCompileSourceRoots(), excludeGeneratedSources);
         }
         List<File> testSourceDirs = new ArrayList<>(testSourceDirectories.size());
         for (String testSourceDir : testSourceDirectories) {
@@ -751,22 +764,11 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
         return testSourceDirs;
     }
 
-    private List<String> filterBuildTarget(List<String> sourceDirectories) {
-        if (!excludeGeneratedSources) {
-            return sourceDirectories;
-        }
+    protected List<Resource> getResources() {
+        return BuildDirectoryFilter.filterResources(project, resources, excludeGeneratedResources);
+    }
 
-        List<String> filtered = new ArrayList<>(sourceDirectories.size());
-        Path buildTarget = FileUtils.resolveFile(
-                        project.getBasedir(), project.getBuild().getDirectory())
-                .toPath();
-
-        for (String sourceDir : sourceDirectories) {
-            Path src = FileUtils.resolveFile(project.getBasedir(), sourceDir).toPath();
-            if (!src.startsWith(buildTarget)) {
-                filtered.add(sourceDir);
-            }
-        }
-        return filtered;
+    protected List<Resource> getTestResources() {
+        return BuildDirectoryFilter.filterResources(project, testResources, excludeGeneratedResources);
     }
 }

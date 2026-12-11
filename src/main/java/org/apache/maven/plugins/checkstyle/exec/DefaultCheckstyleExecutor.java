@@ -190,12 +190,18 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                         checkerListener,
                         sourceDirectories,
                         testSourceDirectories,
-                        childProject.getResources(),
+                        BuildDirectoryFilter.filterResources(
+                                childProject, childProject.getResources(), request.isExcludeGeneratedResources()),
                         request);
             }
         } else {
             addSourceDirectory(
-                    checkerListener, sourceDirectories, testSourceDirectories, request.getResources(), request);
+                    checkerListener,
+                    sourceDirectories,
+                    testSourceDirectories,
+                    BuildDirectoryFilter.filterResources(
+                            request.getProject(), request.getResources(), request.isExcludeGeneratedResources()),
+                    request);
         }
 
         checker.addListener(checkerListener);
@@ -608,8 +614,10 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                 addFilesToProcess(
                         request,
                         sourceDirectories,
-                        project.getResources(),
-                        project.getTestResources(),
+                        BuildDirectoryFilter.filterResources(
+                                project, project.getResources(), request.isExcludeGeneratedResources()),
+                        BuildDirectoryFilter.filterResources(
+                                project, project.getTestResources(), request.isExcludeGeneratedResources()),
                         files,
                         testSourceDirectories,
                         excludes);
@@ -619,8 +627,10 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             addFilesToProcess(
                     request,
                     sourceDirectories,
-                    request.getResources(),
-                    request.getTestResources(),
+                    BuildDirectoryFilter.filterResources(
+                            request.getProject(), request.getResources(), request.isExcludeGeneratedResources()),
+                    BuildDirectoryFilter.filterResources(
+                            request.getProject(), request.getTestResources(), request.isExcludeGeneratedResources()),
                     files,
                     request.getTestSourceDirectories(),
                     excludes);

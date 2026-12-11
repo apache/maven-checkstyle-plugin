@@ -126,6 +126,11 @@ public class CheckstyleExecutorRequest {
     private boolean omitIgnoredModules;
 
     /**
+     * @since 3.6.1
+     */
+    private boolean excludeGeneratedResources;
+
+    /**
      * Constructor.
      */
     public CheckstyleExecutorRequest() {
@@ -470,6 +475,24 @@ public class CheckstyleExecutorRequest {
      */
     public CheckstyleExecutorRequest setOmitIgnoredModules(boolean omitIgnoredModules) {
         this.omitIgnoredModules = omitIgnoredModules;
+        return this;
+    }
+
+    /**
+     * @return whether generated resources in the build directory are excluded
+     * @since 3.6.1
+     */
+    public boolean isExcludeGeneratedResources() {
+        return excludeGeneratedResources;
+    }
+
+    /**
+     * @param excludeGeneratedResources whether to exclude generated resources in the build directory
+     * @return this object
+     * @since 3.6.1
+     */
+    public CheckstyleExecutorRequest setExcludeGeneratedResources(boolean excludeGeneratedResources) {
+        this.excludeGeneratedResources = excludeGeneratedResources;
         return this;
     }
 }

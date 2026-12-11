@@ -72,8 +72,9 @@ public class CheckstyleReport extends AbstractCheckstyleReport {
                 .setListener(getListener())
                 .setProject(project)
                 .setSourceDirectories(getSourceDirectories())
-                .setResources(resources)
-                .setTestResources(testResources)
+                .setResources(getResources())
+                .setTestResources(getTestResources())
+                .setExcludeGeneratedResources(excludeGeneratedResources)
                 .setSuppressionsLocation(suppressionsLocation)
                 .setTestSourceDirectories(getTestSourceDirectories())
                 .setPropertyExpansion(propertyExpansion)
@@ -126,7 +127,8 @@ public class CheckstyleReport extends AbstractCheckstyleReport {
             }
         }
 
-        return (includeResources && hasResources(resources)) || (includeTestResources && hasResources(testResources));
+        return (includeResources && hasResources(getResources()))
+                || (includeTestResources && hasResources(getTestResources()));
     }
 
     /**
