@@ -207,6 +207,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
         checker.destroy();
 
+        CheckstyleResults results = checkerListener.getResults();
+
         int nbViolations = violationSeverity == SeverityLevel.ERROR ? nbErrors : violationCounter.getCount();
         if (nbViolations > 0) {
             StringBuilder message = new StringBuilder("There ");
@@ -241,16 +243,12 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             message.append(" ruleset.");
 
             if (request.isFailsOnError()) {
-                // TODO: should be a failure, not an error. Report is not meant to
-                // throw an exception here (so site would
-                // work regardless of config), but should record this information
-                throw new CheckstyleExecutorException(message.toString());
-            } else {
-                logger.info(message.toString());
+                // Store the summary for the check goal to report as a build failure.
+                results.setCheckGoalFailureMessage(message.toString());
             }
         }
 
-        return checkerListener.getResults();
+        return results;
     }
 
     /**
