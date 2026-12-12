@@ -65,7 +65,7 @@ class DefaultCheckstyleExecutorProxyTest {
     @Test
     void remoteLocationIsDownloadedThroughTheProxy() throws Exception {
         List<String> uris = new CopyOnWriteArrayList<>();
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/", exchange -> {
             uris.add(exchange.getRequestURI().toString());
             byte[] bytes = "<module name=\"Checker\"/>".getBytes(StandardCharsets.UTF_8);
@@ -77,7 +77,7 @@ class DefaultCheckstyleExecutorProxyTest {
         try {
             Proxy proxy = new Proxy();
             proxy.setProtocol("http");
-            proxy.setHost("127.0.0.1");
+            proxy.setHost("localhost");
             proxy.setPort(server.getAddress().getPort());
             Settings settings = new Settings();
             settings.addProxy(proxy);
@@ -105,7 +105,7 @@ class DefaultCheckstyleExecutorProxyTest {
     void failedDownloadThroughTheProxyIsReportedAsMissingResource() throws IOException {
         Proxy proxy = new Proxy();
         proxy.setProtocol("http");
-        proxy.setHost("127.0.0.1");
+        proxy.setHost("localhost");
         proxy.setPort(1); // nothing listens here
         Settings settings = new Settings();
         settings.addProxy(proxy);

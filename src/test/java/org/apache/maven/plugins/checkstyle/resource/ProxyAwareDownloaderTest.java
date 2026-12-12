@@ -61,7 +61,7 @@ class ProxyAwareDownloaderTest {
     /** Stands in for both the proxy and, when addressed directly, the origin server. */
     @BeforeEach
     void startServer() throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/", exchange -> {
             requestUris.add(exchange.getRequestURI().toString());
             String auth = exchange.getRequestHeaders().getFirst("Proxy-Authorization");
@@ -85,7 +85,7 @@ class ProxyAwareDownloaderTest {
         Proxy proxy = new Proxy();
         proxy.setActive(true);
         proxy.setProtocol("http");
-        proxy.setHost("127.0.0.1");
+        proxy.setHost("localhost");
         proxy.setPort(server.getAddress().getPort());
         proxy.setNonProxyHosts(nonProxyHosts);
         return proxy;
@@ -143,10 +143,10 @@ class ProxyAwareDownloaderTest {
 
     @Test
     void bypassedHostIsDownloadedDirectly() throws Exception {
-        URL url = new URL("http://127.0.0.1:" + server.getAddress().getPort() + "/direct.xml");
+        URL url = new URL("http://localhost:" + server.getAddress().getPort() + "/direct.xml");
         // the origin and the proxy are the same server here, so a direct fetch has the origin-form request URI
         // while a proxied one would carry the absolute URI
-        assertNull(ProxyAwareDownloader.selectProxy(settings(proxy("127.0.0.1")), url, null));
+        assertNull(ProxyAwareDownloader.selectProxy(settings(proxy("localhost")), url, null));
         ProxyAwareDownloader.download(url, null, new File(tempDir, "out.xml"));
 
         assertEquals(Collections.singletonList("/direct.xml"), requestUris);
