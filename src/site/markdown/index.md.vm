@@ -80,7 +80,7 @@ Usage
 
 General instructions on how to use the Checkstyle Plugin are on the [usage page](./usage.html).
 The [examples](#Examples) below describe more specific use cases.
-If you still have questions, look at the [FAQ](./faq.html) or ask on the [user mailing list](./mailing-lists.html).
+If you still have questions, ask on the [user mailing list](./mailing-lists.html).
 
 Report a defect or request a feature in the [issue tracker](./issue-management.html).
 For a bug, include the steps or a small project that reproduces it.

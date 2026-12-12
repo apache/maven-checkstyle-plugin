@@ -41,6 +41,8 @@ import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.sonatype.plexus.build.incremental.BuildContext;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,6 +50,16 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * Runs <code>checkstyle:check</code> against the scenarios in <code>src/test/resources/check-scenarios</code>, with
@@ -64,6 +76,13 @@ public class CheckstyleViolationCheckScenarioTest {
 
     @Inject
     private MavenProject project;
+
+    private final BuildContext buildContext = mock(BuildContext.class);
+
+    @Provides
+    public BuildContext getBuildContext() {
+        return buildContext;
+    }
 
     /**
      * The scenarios are copied to <code>target/test-classes</code> and write their own <code>target</code> directory,
@@ -92,7 +111,63 @@ public class CheckstyleViolationCheckScenarioTest {
         Execution execution = execute(mojo);
 
         assertEquals(
-                "You have 3 Checkstyle violations.",
+                "You have 3 Checkstyle violations (error: 0, warning: 3).",
+                execution.failure(MojoFailureException.class).getMessage());
+    }
+
+    /**
+     * MCHECKSTYLE-405: violations below violationSeverity are not counted and not listed per severity level, but the
+     * message says how many there are.
+     */
+    @Basedir("/check-scenarios/MCHECKSTYLE-268")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "violationSeverity", value = "error")
+    @Test
+    public void testViolationsBelowViolationSeverityAreMentioned(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
+        assertTrue(
+                execution.output.contains("[INFO] You have 0 Checkstyle violations. In addition, there are 3 violations"
+                        + " below the violation severity level."),
+                () -> "Missing the violation count in: " + execution.output);
+    }
+
+    /** Violations ignored by violationIgnore are neither counted nor mentioned in the message. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-347")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "violationIgnore", value = "JavadocPackage")
+    @Test
+    public void testIgnoredViolationsAreNotMentioned(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
+        assertTrue(
+                execution.output.contains("[INFO] You have 0 Checkstyle violations."),
+                () -> "Missing the violation count in: " + execution.output);
+        assertFalse(
+                execution.output.contains("In addition"), () -> "Ignored violations mentioned in: " + execution.output);
+    }
+
+    /**
+     * The counted violations are listed per severity level that reaches violationSeverity, the violations below it
+     * are only mentioned with their number and the ignored ones are not mentioned at all.
+     */
+    @Basedir("/check-scenarios/violation-count-per-severity")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testCountedAndNotCountedViolations(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "You have 3 Checkstyle violations (error: 2, warning: 1). In addition, there is 1 violation"
+                        + " below the violation severity level.",
                 execution.failure(MojoFailureException.class).getMessage());
     }
 
@@ -104,7 +179,7 @@ public class CheckstyleViolationCheckScenarioTest {
         Execution execution = execute(mojo);
 
         assertEquals(
-                "You have 2 Checkstyle violations.",
+                "You have 2 Checkstyle violations (error: 2).",
                 execution.failure(MojoFailureException.class).getMessage());
     }
 
@@ -119,7 +194,7 @@ public class CheckstyleViolationCheckScenarioTest {
         Execution execution = execute(mojo);
 
         assertEquals(
-                "You have 1 Checkstyle violation.",
+                "You have 1 Checkstyle violation (error: 1).",
                 execution.failure(MojoFailureException.class).getMessage());
     }
 
@@ -133,7 +208,7 @@ public class CheckstyleViolationCheckScenarioTest {
         Execution execution = execute(mojo);
 
         assertEquals(
-                "You have 1 Checkstyle violation.",
+                "You have 1 Checkstyle violation (error: 1).",
                 execution.failure(MojoFailureException.class).getMessage());
     }
 
@@ -179,7 +254,7 @@ public class CheckstyleViolationCheckScenarioTest {
         assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
         assertTrue(
                 execution.output.contains(
-                        "[INFO] You have 1 Checkstyle violation. The maximum number of allowed violations is 10."),
+                        "[INFO] You have 1 Checkstyle violation (error: 0, warning: 1). The maximum number of allowed violations is 10."),
                 () -> "Missing the violation count in: " + execution.output);
     }
 
@@ -211,7 +286,7 @@ public class CheckstyleViolationCheckScenarioTest {
 
         // LICENSE.txt has 2 errors, src/main/resources/README.txt has 1 error
         assertEquals(
-                "You have 3 Checkstyle violations.",
+                "You have 3 Checkstyle violations (error: 3).",
                 execution.failure(MojoFailureException.class).getMessage());
         String result = readResult(mojo);
         assertEquals(2, count(result, "<file "), () -> "Files in the result: " + result);
@@ -285,7 +360,7 @@ public class CheckstyleViolationCheckScenarioTest {
 
         // 2 errors in src/additional/java and 1 error in src/test-additional/java
         assertEquals(
-                "You have 3 Checkstyle violations.",
+                "You have 3 Checkstyle violations (error: 3).",
                 execution.failure(MojoFailureException.class).getMessage());
     }
 
@@ -299,7 +374,7 @@ public class CheckstyleViolationCheckScenarioTest {
         Execution execution = execute(mojo);
 
         assertEquals(
-                "You have 2 Checkstyle violations.",
+                "You have 2 Checkstyle violations (error: 2).",
                 execution.failure(MojoFailureException.class).getMessage());
         assertChecked(execution, "Included.java", "Other.java");
     }
@@ -315,7 +390,7 @@ public class CheckstyleViolationCheckScenarioTest {
         Execution execution = execute(mojo);
 
         assertEquals(
-                "You have 1 Checkstyle violation.",
+                "You have 1 Checkstyle violation (error: 1).",
                 execution.failure(MojoFailureException.class).getMessage());
         assertChecked(execution, "Included.java");
         assertNotChecked(execution, "Other.java");
@@ -352,7 +427,7 @@ public class CheckstyleViolationCheckScenarioTest {
         Execution execution = execute(mojo);
 
         assertEquals(
-                "You have 1 Checkstyle violation.",
+                "You have 1 Checkstyle violation (error: 1).",
                 execution.failure(MojoFailureException.class).getMessage());
         assertChecked(execution, "Included.java");
         assertNotChecked(execution, "Other.java");
@@ -387,7 +462,7 @@ public class CheckstyleViolationCheckScenarioTest {
             Execution execution = execute(mojo);
 
             assertEquals(
-                    "You have 1 Checkstyle violation.",
+                    "You have 1 Checkstyle violation (error: 1).",
                     execution.failure(MojoFailureException.class).getMessage());
         } finally {
             Locale.setDefault(defaultLocale);
@@ -398,6 +473,61 @@ public class CheckstyleViolationCheckScenarioTest {
         assertTrue(
                 text.contains("'{' at column 1 should be on the previous line. [LeftCurly]"),
                 () -> "Unexpected plain output: " + text);
+    }
+
+    /** MCHECKSTYLE-675: an error is reported to the build context with its file, line and column. */
+    @Basedir("/check-scenarios/check-fail")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testViolationIsReportedToBuildContext(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        execution.failure(MojoFailureException.class);
+        File file = new File(project.getBasedir(), "src/main/java/org/MyClass.java");
+        verify(buildContext).removeMessages(file);
+        ArgumentCaptor<Integer> line = ArgumentCaptor.forClass(Integer.class);
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(buildContext)
+                .addMessage(
+                        eq(file),
+                        line.capture(),
+                        anyInt(),
+                        message.capture(),
+                        eq(BuildContext.SEVERITY_ERROR),
+                        isNull());
+        String logged = "MyClass.java:[" + line.getValue() + ",";
+        assertTrue(execution.output.contains(logged), () -> "Line " + line.getValue() + " not in: " + execution.output);
+        assertTrue(message.getValue().contains("LeftCurly"), () -> "Unexpected message: " + message.getValue());
+    }
+
+    /** MCHECKSTYLE-675: with a violation severity of warning, the warnings are reported with the warning severity. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-268")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testWarningIsReportedToBuildContext(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        execute(mojo).failure(MojoFailureException.class);
+
+        verify(buildContext, never())
+                .addMessage(any(), anyInt(), anyInt(), anyString(), eq(BuildContext.SEVERITY_ERROR), any());
+        verify(buildContext, times(3))
+                .addMessage(any(), anyInt(), anyInt(), anyString(), eq(BuildContext.SEVERITY_WARNING), isNull());
+    }
+
+    /** MCHECKSTYLE-675: without a violation, nothing is reported to the build context. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-412")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @Test
+    public void testNoMessageWithoutViolation(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertNull(execution.failure, () -> "Unexpected failure: " + execution.failure);
+        verifyNoInteractions(buildContext);
     }
 
     private static String causeMessages(Throwable failure) {

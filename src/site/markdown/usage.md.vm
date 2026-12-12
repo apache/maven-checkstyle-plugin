@@ -82,6 +82,15 @@ List the reports you want in a `<reportSet>`:
 </project>
 ```
 
+The `checkstyle-aggregate` report reads the compile source roots of each module and does not run any lifecycle phase itself.
+During `mvn site`, it runs in the root project before the modules build.
+Source roots that a module adds during its own build, for example with the `add-source` goal of the Build Helper Maven Plugin or with a code generator, are not known yet, and the report leaves those files out.
+To include them, run the report in the same invocation after the phase that adds the sources:
+
+```shell
+mvn compile checkstyle:checkstyle-aggregate
+```
+
 Generate Checkstyle Report As Standalone
 ----------------------------------------
 
@@ -102,6 +111,7 @@ Check for Violations as Part of the Build
 
 To log violations to the console and fail the build, add an execution of the `check` goal to the `<build>` section.
 Options that you set in the `<reporting>` section do not affect executions in the `<build>` section.
+The `check` goal and the reports leave test sources out by default; set `includeTestSourceDirectory` to `true` to include them.
 
 ```xml
 <project>

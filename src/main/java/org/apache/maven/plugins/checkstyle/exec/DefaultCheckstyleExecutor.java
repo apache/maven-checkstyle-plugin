@@ -27,8 +27,13 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.MalformedURLException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -42,10 +47,12 @@ import com.puppycrawl.tools.checkstyle.ConfigurationLoader.IgnoredModulesOptions
 import com.puppycrawl.tools.checkstyle.DefaultConfiguration;
 import com.puppycrawl.tools.checkstyle.PackageNamesLoader;
 import com.puppycrawl.tools.checkstyle.PropertiesExpander;
+import com.puppycrawl.tools.checkstyle.api.AuditEvent;
 import com.puppycrawl.tools.checkstyle.api.AuditListener;
 import com.puppycrawl.tools.checkstyle.api.CheckstyleException;
 import com.puppycrawl.tools.checkstyle.api.Configuration;
 import com.puppycrawl.tools.checkstyle.api.Filter;
+import com.puppycrawl.tools.checkstyle.api.SeverityLevel;
 import com.puppycrawl.tools.checkstyle.filters.SuppressionFilter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.maven.artifact.Artifact;
@@ -88,6 +95,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         if (logger.isDebugEnabled()) {
             logger.debug("executeCheckstyle start headerLocation : " + request.getHeaderLocation());
         }
+
+        SeverityLevel violationSeverity = parseViolationSeverity(request.getViolationSeverity());
 
         MavenProject project = request.getProject();
 
@@ -191,24 +200,37 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
         checker.addListener(checkerListener);
 
+        ViolationCounter violationCounter = new ViolationCounter(violationSeverity);
+        checker.addListener(violationCounter);
+
         int nbErrors = checker.process(files);
 
         checker.destroy();
 
         CheckstyleResults results = checkerListener.getResults();
 
-        if (nbErrors > 0) {
+        int nbViolations = violationSeverity == SeverityLevel.ERROR ? nbErrors : violationCounter.getCount();
+        if (nbViolations > 0) {
             StringBuilder message = new StringBuilder("There ");
-            if (nbErrors == 1) {
+            if (nbViolations == 1) {
                 message.append("is");
             } else {
                 message.append("are");
             }
             message.append(" ");
-            message.append(nbErrors);
-            message.append(" error");
-            if (nbErrors != 1) {
+            message.append(nbViolations);
+            if (violationSeverity == SeverityLevel.ERROR) {
+                message.append(" error");
+            } else {
+                message.append(" violation");
+            }
+            if (nbViolations != 1) {
                 message.append("s");
+            }
+            if (violationSeverity != SeverityLevel.ERROR) {
+                message.append(" of severity ")
+                        .append(violationSeverity.getName())
+                        .append(" or higher");
             }
             message.append(" reported by Checkstyle");
             String version = getCheckstyleVersion();
@@ -227,6 +249,71 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         }
 
         return results;
+    }
+
+    /**
+     * Parses the lowest severity level that is considered a violation.
+     *
+     * @param violationSeverity <code>error</code>, <code>warning</code> or <code>info</code>; <code>null</code> means
+     *            <code>error</code>
+     * @return the severity level
+     * @throws CheckstyleExecutorException if the value is not a valid severity level
+     */
+    static SeverityLevel parseViolationSeverity(String violationSeverity) throws CheckstyleExecutorException {
+        if (violationSeverity == null || violationSeverity.trim().isEmpty()) {
+            return SeverityLevel.ERROR;
+        }
+        SeverityLevel level;
+        try {
+            level = SeverityLevel.getInstance(violationSeverity);
+        } catch (IllegalArgumentException e) {
+            level = null;
+        }
+        if (level == null || level == SeverityLevel.IGNORE) {
+            throw new CheckstyleExecutorException("Invalid violationSeverity '" + violationSeverity
+                    + "', valid values are 'error', 'warning' and 'info'.");
+        }
+        return level;
+    }
+
+    /**
+     * Counts the audit events that reach a given severity level.
+     */
+    private static final class ViolationCounter implements AuditListener {
+        private final SeverityLevel threshold;
+
+        private int count;
+
+        private ViolationCounter(SeverityLevel threshold) {
+            this.threshold = threshold;
+        }
+
+        int getCount() {
+            return count;
+        }
+
+        @Override
+        public void addError(AuditEvent event) {
+            SeverityLevel level = event.getSeverityLevel();
+            if (level != SeverityLevel.IGNORE && level.compareTo(threshold) >= 0) {
+                count++;
+            }
+        }
+
+        @Override
+        public void auditStarted(AuditEvent event) {}
+
+        @Override
+        public void auditFinished(AuditEvent event) {}
+
+        @Override
+        public void fileStarted(AuditEvent event) {}
+
+        @Override
+        public void fileFinished(AuditEvent event) {}
+
+        @Override
+        public void addException(AuditEvent event, Throwable throwable) {}
     }
 
     protected void addSourceDirectory(
@@ -365,8 +452,10 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         return checkstyleApiPackage == null ? null : checkstyleApiPackage.getImplementationVersion();
     }
 
-    private Properties getOverridingProperties(CheckstyleExecutorRequest request) throws CheckstyleExecutorException {
+    Properties getOverridingProperties(CheckstyleExecutorRequest request) throws CheckstyleExecutorException {
         Properties p = new Properties();
+        // Defaults first, so that propertiesLocation and propertyExpansion can override them.
+        addDefaultProperties(p, request);
         try {
             if (request.getPropertiesLocation() != null) {
                 if (logger.isDebugEnabled()) {
@@ -435,7 +524,51 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         return p;
     }
 
-    private List<File> getFilesToProcess(CheckstyleExecutorRequest request) throws IOException {
+    /**
+     * Adds the built-in properties known from the Eclipse Checkstyle plugin: <code>basedir</code> and
+     * <code>project_loc</code> (the project base directory), and <code>config_loc</code> and <code>samedir</code>
+     * (the directory of the configuration file, only if that file is a local file).
+     */
+    private void addDefaultProperties(Properties p, CheckstyleExecutorRequest request) {
+        MavenProject project = request.getProject();
+        File basedir = project == null ? null : project.getBasedir();
+        if (basedir != null) {
+            p.setProperty("basedir", basedir.getAbsolutePath());
+            p.setProperty("project_loc", basedir.getAbsolutePath());
+        }
+
+        File configDirectory = getLocalConfigDirectory(request.getConfigLocation(), basedir);
+        if (configDirectory != null) {
+            p.setProperty("config_loc", configDirectory.getAbsolutePath());
+            p.setProperty("samedir", configDirectory.getAbsolutePath());
+        }
+    }
+
+    /**
+     * Returns the directory of the configuration file, or <code>null</code> if the configuration location does not
+     * denote an existing local file (for example a classpath resource, an URL or a file inside a dependency).
+     */
+    private File getLocalConfigDirectory(String configLocation, File basedir) {
+        if (configLocation == null || configLocation.isEmpty()) {
+            return null;
+        }
+        try {
+            Path configPath = Paths.get(configLocation);
+            if (!configPath.isAbsolute() && basedir != null) {
+                configPath = basedir.toPath().resolve(configPath);
+            }
+            if (!Files.isRegularFile(configPath)) {
+                return null;
+            }
+            Path parent = configPath.toAbsolutePath().normalize().getParent();
+            return parent == null ? null : parent.toFile();
+        } catch (InvalidPathException e) {
+            // not a file path, e.g. an URL on Windows
+            return null;
+        }
+    }
+
+    List<File> getFilesToProcess(CheckstyleExecutorRequest request) throws IOException {
         StringBuilder excludesStr = new StringBuilder();
 
         if (request.getExcludes() != null && !request.getExcludes().isEmpty()) {
@@ -450,6 +583,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
             excludesStr.append(defaultExclude);
         }
+        String excludes = excludesStr.toString();
 
         Set<File> files = new LinkedHashSet<>();
         if (request.isAggregate()) {
@@ -475,7 +609,8 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                         project.getResources(),
                         project.getTestResources(),
                         files,
-                        testSourceDirectories);
+                        testSourceDirectories,
+                        excludes);
             }
         } else {
             Collection<File> sourceDirectories = request.getSourceDirectories();
@@ -485,12 +620,18 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                     request.getResources(),
                     request.getTestResources(),
                     files,
-                    request.getTestSourceDirectories());
+                    request.getTestSourceDirectories(),
+                    excludes);
         }
 
         logger.debug("Added " + files.size() + " files to process.");
 
-        return new ArrayList<>(files);
+        // The scanner returns files in directory listing order, which differs between file systems. Sort by path,
+        // as a plain string compare, so the order of the <file> elements in the result is the same on every OS
+        // (File.compareTo is case-insensitive on Windows). MCHECKSTYLE-369
+        List<File> sortedFiles = new ArrayList<>(files);
+        sortedFiles.sort(Comparator.comparing(File::getPath));
+        return sortedFiles;
     }
 
     private void addFilesToProcess(
@@ -499,13 +640,13 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             List<Resource> resources,
             List<Resource> testResources,
             Collection<File> files,
-            Collection<File> testSourceDirectories)
+            Collection<File> testSourceDirectories,
+            String excludes)
             throws IOException {
         if (sourceDirectories != null) {
             for (File sourceDirectory : sourceDirectories) {
                 if (sourceDirectory.isDirectory()) {
-                    final List<File> sourceFiles =
-                            FileUtils.getFiles(sourceDirectory, request.getIncludes(), request.getExcludes());
+                    final List<File> sourceFiles = FileUtils.getFiles(sourceDirectory, request.getIncludes(), excludes);
                     files.addAll(sourceFiles);
                     logger.debug("Added " + sourceFiles.size() + " source files found in '"
                             + sourceDirectory.getAbsolutePath() + "'.");
@@ -517,7 +658,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             for (File testSourceDirectory : testSourceDirectories) {
                 if (testSourceDirectory.isDirectory()) {
                     final List<File> testSourceFiles =
-                            FileUtils.getFiles(testSourceDirectory, request.getIncludes(), request.getExcludes());
+                            FileUtils.getFiles(testSourceDirectory, request.getIncludes(), excludes);
 
                     files.addAll(testSourceFiles);
                     logger.debug("Added " + testSourceFiles.size() + " test source files found in '"

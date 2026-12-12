@@ -32,8 +32,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.puppycrawl.tools.checkstyle.DefaultLogger;
 import com.puppycrawl.tools.checkstyle.SarifLogger;
@@ -66,6 +69,8 @@ import org.codehaus.plexus.util.StringUtils;
 import org.codehaus.plexus.util.xml.pull.MXParser;
 import org.codehaus.plexus.util.xml.pull.XmlPullParser;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
+import org.sonatype.plexus.build.incremental.BuildContext;
+import org.sonatype.plexus.build.incremental.DefaultBuildContext;
 
 /**
  * Performs Checkstyle analysis and outputs violations or a count of violations
@@ -161,6 +166,11 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
 
     /**
      * Output the detected violation count to the console.
+     * The count only includes the violations that reach the lowest severity level ({@link #violationSeverity})
+     * and are not ignored by {@link #violationIgnore}. If there are any, it is followed by the number of violations
+     * per severity level, e.g. "You have 3 Checkstyle violations (error: 1, warning: 2)".
+     * If there are violations below the severity level that are not ignored, the message adds how many, e.g.
+     * "In addition, there are 4 violations below the violation severity level".
      *
      * @since 3.0.1
      */
@@ -171,7 +181,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      * Print the absolute path of the file of each violation logged to the console, instead of its path relative to
      * the base directory of the project. Many IDE terminals make absolute paths clickable.
      *
-     * @since 3.6.1
+     * @since 3.7.0
      */
     @Parameter(property = "checkstyle.printAbsolutePaths", defaultValue = "false")
     private boolean printAbsolutePaths;
@@ -520,9 +530,13 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      */
     protected final CheckstyleExecutor checkstyleExecutor;
 
+    private final BuildContext buildContext;
+
     @Inject
-    public CheckstyleViolationCheckMojo(final @Named("default") CheckstyleExecutor checkstyleExecutor) {
+    public CheckstyleViolationCheckMojo(
+            final @Named("default") CheckstyleExecutor checkstyleExecutor, final BuildContext buildContext) {
         this.checkstyleExecutor = checkstyleExecutor;
+        this.buildContext = buildContext;
     }
 
     /**
@@ -632,9 +646,10 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             final List<Violation> violationsList = getViolations(xpp);
             long violationCount = countViolations(violationsList);
             printViolations(violationsList);
+            reportViolationsToBuildContext(violationsList);
 
-            String msg = "You have " + violationCount + " Checkstyle violation"
-                    + (violationCount > 1 || violationCount == 0 ? "s" : "") + ".";
+            String msg = violationCountMessage(
+                    violationCount, countBySeverity(violationsList), countBelowViolationSeverity(violationsList));
 
             if (violationCount > maxAllowedViolations) {
                 if (failOnViolation) {
@@ -734,6 +749,85 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         return countedViolations;
     }
 
+    /**
+     * Counts the violations per severity level, for the severity levels that reach {@link #violationSeverity}.
+     * Violations below the violation severity level or ignored by {@link #violationIgnore} are not counted.
+     *
+     * @param violations the violations reported by Checkstyle
+     * @return the number of violations of the severity levels that reach the violation severity level, in the order
+     *         error, warning, info
+     */
+    private Map<String, Integer> countBySeverity(List<Violation> violations) {
+        List<RuleUtil.Matcher> ignores =
+                violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
+
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String severity : new String[] {"error", "warning", "info"}) {
+            if (reachesViolationSeverity(severity)) {
+                counts.put(severity, 0);
+            }
+        }
+        for (Violation violation : violations) {
+            if (counts.containsKey(violation.getSeverity()) && !ignore(ignores, violation.getSource())) {
+                counts.merge(violation.getSeverity(), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /**
+     * Counts the violations below the violation severity level. Violations ignored by {@link #violationIgnore} are not
+     * counted.
+     *
+     * @param violations the violations reported by Checkstyle
+     * @return the number of violations below the violation severity level that are not ignored
+     */
+    private long countBelowViolationSeverity(List<Violation> violations) {
+        List<RuleUtil.Matcher> ignores =
+                violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
+
+        return violations.stream()
+                .filter(violation -> !reachesViolationSeverity(violation.getSeverity()))
+                .filter(violation -> !ignore(ignores, violation.getSource()))
+                .count();
+    }
+
+    /**
+     * Builds the message with the number of violations. If there are any, it is followed by the number of violations
+     * per severity level that reaches {@link #violationSeverity}. If there are violations below
+     * the violation severity level that are not ignored by {@link #violationIgnore}, the message says how many.
+     *
+     * @param violationCount the number of violations that reach the violation severity level and are not ignored
+     * @param countsBySeverity the number of counted violations per severity level
+     * @param belowViolationSeverity the number of violations below the violation severity level that are not ignored
+     * @return the message
+     */
+    private String violationCountMessage(
+            long violationCount, Map<String, Integer> countsBySeverity, long belowViolationSeverity) {
+        StringBuilder msg = new StringBuilder("You have ")
+                .append(violationCount)
+                .append(" Checkstyle violation")
+                .append(violationCount == 1 ? "" : "s");
+        if (violationCount > 0) {
+            msg.append(" (");
+            String separator = "";
+            for (Map.Entry<String, Integer> count : countsBySeverity.entrySet()) {
+                msg.append(separator).append(count.getKey()).append(": ").append(count.getValue());
+                separator = ", ";
+            }
+            msg.append(")");
+        }
+        msg.append(".");
+        if (belowViolationSeverity > 0) {
+            msg.append(" In addition, there ")
+                    .append(belowViolationSeverity == 1 ? "is " : "are ")
+                    .append(belowViolationSeverity)
+                    .append(belowViolationSeverity == 1 ? " violation" : " violations")
+                    .append(" below the violation severity level.");
+        }
+        return msg.toString();
+    }
+
     private void printViolations(List<Violation> violations) {
         if (!logViolationsToConsole) {
             return;
@@ -758,6 +852,54 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 });
     }
 
+    /**
+     * Reports each counted violation to the IDE through the {@link BuildContext}, so that it shows as a marker on its
+     * file and line. The default build context only logs the message, which the console output already contains, so
+     * nothing is reported to it.
+     */
+    private void reportViolationsToBuildContext(List<Violation> violations) {
+        if (DefaultBuildContext.class.equals(buildContext.getClass())) {
+            return;
+        }
+
+        List<RuleUtil.Matcher> ignores =
+                violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
+
+        Set<File> cleared = new HashSet<>();
+        for (Violation violation : violations) {
+            if (!reachesViolationSeverity(violation.getSeverity()) || ignore(ignores, violation.getSource())) {
+                continue;
+            }
+
+            File file = new File(violation.getFile());
+            if (!file.isAbsolute()) {
+                file = new File(project.getBasedir(), violation.getFile());
+            }
+            if (cleared.add(file)) {
+                buildContext.removeMessages(file);
+            }
+
+            buildContext.addMessage(
+                    file,
+                    toInt(violation.getLine()),
+                    toInt(violation.getColumn()),
+                    violation.getRuleName() + ": " + violation.getMessage(),
+                    "error".equals(violation.getSeverity())
+                            ? BuildContext.SEVERITY_ERROR
+                            : BuildContext.SEVERITY_WARNING,
+                    null);
+        }
+    }
+
+    /** Returns the number, or 0 (unknown to the {@link BuildContext}) if there is none, like for no column. */
+    private static int toInt(String number) {
+        try {
+            return Math.max(Integer.parseInt(number), 0);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     private void log(String severity, String message) {
         if ("info".equals(severity)) {
             getLog().info(message);
@@ -773,8 +915,8 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      * i.e. whether an entry with this severity is counted and reported as a violation.
      *
      * @param severity the severity of a Checkstyle result entry
-     * @return <code>true</code> if the severity reaches the configured violation severity, otherwise
-     *         <code>false</code>
+     * @return {@code true} if the severity reaches the configured violation severity, otherwise
+     *         {@code false}
      */
     private boolean reachesViolationSeverity(String severity) {
         if ("error".equals(severity)) {

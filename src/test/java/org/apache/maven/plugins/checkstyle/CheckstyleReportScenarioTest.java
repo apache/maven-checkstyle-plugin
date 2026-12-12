@@ -38,6 +38,7 @@ import org.apache.maven.execution.MavenSession;
 import org.apache.maven.internal.aether.DefaultRepositorySystemSessionFactory;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.plugin.MojoExecution;
+import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.FileUtils;
 import org.eclipse.aether.DefaultRepositorySystemSession;
@@ -49,6 +50,7 @@ import org.mockito.Mockito;
 import static org.apache.maven.api.plugin.testing.MojoExtension.setVariableValueToObject;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -163,6 +165,39 @@ public class CheckstyleReportScenarioTest {
         assertTrue(resultFileMentions("test.properties"));
     }
 
+    /** MCHECKSTYLE-351: by default, failsOnError ignores the warnings of google_checks.xml. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-351")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testFailsOnErrorIgnoresWarningsByDefault(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertReportGenerated(mojo);
+    }
+
+    /** MCHECKSTYLE-351: reports still generate when warning severity is selected and failsOnError is enabled. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-351")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "violationSeverity", value = "warning")
+    @Test
+    public void testReportStillGeneratesWithViolationSeverityWarning(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertReportGenerated(mojo);
+    }
+
+    /** MCHECKSTYLE-351: an invalid violationSeverity is rejected. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-351")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "violationSeverity", value = "fatal")
+    @Test
+    public void testInvalidViolationSeverity(CheckstyleReport mojo) {
+        MojoExecutionException failure = assertThrows(MojoExecutionException.class, mojo::execute);
+        assertTrue(
+                failure.getCause().getCause().getMessage().contains("Invalid violationSeverity 'fatal'"),
+                () -> "Unexpected failure: " + failure.getCause().getCause());
+    }
+
     /** MCHECKSTYLE-222: a project with resources only gets a report. */
     @Basedir("/report-scenarios/MCHECKSTYLE-222-resources")
     @InjectMojo(goal = "checkstyle", pom = "pom.xml")
@@ -250,6 +285,117 @@ public class CheckstyleReportScenarioTest {
                 rules.contains("href=\"https://checkstyle.org/checks/whitespace/filetabcharacter.html\""),
                 () -> "Checkstyle check with suffix is missing in the rules section: " + rules);
         assertEquals(3, count(rules, "<td>1</td>"), () -> "Each rule has one violation: " + rules);
+    }
+
+    /** MCHECKSTYLE-289: by default, the rules section lists only the rules with violations. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-289")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testRulesSectionWithoutRulesWithoutViolation(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String rules = rulesSection(readReport(mojo));
+        assertTrue(rules.contains(">FileTabCharacter<"), () -> "Violated rule is missing: " + rules);
+        for (String rule : new String[] {
+            ">NewlineAtEndOfFile<", "ForbiddenWordCheck", ">UpperEll<", ">MethodLength<", ">SuppressWarningsHolder<"
+        }) {
+            assertFalse(rules.contains(rule), () -> "Rule without violation is listed: " + rule + " in " + rules);
+        }
+    }
+
+    /** MCHECKSTYLE-289: the rules section lists the rules without violations, if asked to. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-289")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "showRulesWithoutViolation", value = "true")
+    @Test
+    public void testRulesSectionWithRulesWithoutViolation(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String rules = rulesSection(readReport(mojo));
+        assertTrue(rules.contains(">FileTabCharacter<"), () -> "Violated rule is missing: " + rules);
+        // rules without violations, with the category of the Checkstyle check
+        assertTrue(
+                rules.contains("href=\"https://checkstyle.org/checks/misc/newlineatendoffile.html\""),
+                () -> "Rule without violation is missing: " + rules);
+        assertTrue(
+                rules.contains("href=\"https://checkstyle.org/checks/misc/upperell.html\""),
+                () -> "Rule without violation is missing: " + rules);
+        assertTrue(
+                rules.contains("href=\"https://checkstyle.org/checks/sizes/methodlength.html\""),
+                () -> "Rule without violation is missing: " + rules);
+        assertTrue(rules.contains("&quot;200&quot;"), () -> "Property is missing: " + rules);
+        assertTrue(
+                rules.contains("<td>org.apache.maven.plugins.checkstyle.custom.ForbiddenWordCheck"),
+                () -> "Custom rule without violation is missing: " + rules);
+        assertTrue(rules.contains(">SuppressWarningsHolder<"), () -> "Rule without violation is missing: " + rules);
+        // a filter is no rule
+        assertFalse(rules.contains("SuppressWarningsFilter"), () -> "Filter is listed as rule: " + rules);
+        // FileTabCharacter has one violation, the other five rules none
+        assertEquals(1, count(rules, "<td>1</td>"), () -> "Unexpected violation counts: " + rules);
+        assertEquals(5, count(rules, "<td>0</td>"), () -> "Unexpected violation counts: " + rules);
+    }
+
+    /** MCHECKSTYLE-289: rules without violations are not listed if the rules section is disabled. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-289")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "showRulesWithoutViolation", value = "true")
+    @MojoParameter(name = "enableRulesSummary", value = "false")
+    @Test
+    public void testRulesWithoutViolationWithoutRulesSection(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = readReport(mojo);
+        assertFalse(html.contains("<h2>Rules</h2>"), () -> "Rules section is rendered: " + html);
+        assertFalse(html.contains("UpperEll"), () -> "Rule without violation is rendered: " + html);
+    }
+
+    /** GH-173: by default, the sections without content are rendered. */
+    @Basedir("/report-scenarios/GH-173")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testEmptySectionsAreRenderedByDefault(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = readReport(mojo);
+        assertTrue(html.contains("<h2>Summary</h2>"), () -> "Summary section is missing: " + html);
+        assertTrue(html.contains("<h2>Files</h2>"), () -> "Files section is missing: " + html);
+        assertTrue(html.contains("<h2>Rules</h2>"), () -> "Rules section is missing: " + html);
+        assertTrue(html.contains("<h2>Details</h2>"), () -> "Details section is missing: " + html);
+    }
+
+    /** GH-173: the sections without content are left out, if asked to. */
+    @Basedir("/report-scenarios/GH-173")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "hideEmptySections", value = "true")
+    @Test
+    public void testEmptySectionsAreHidden(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = readReport(mojo);
+        assertTrue(html.contains("<h2>Summary</h2>"), () -> "Summary section is missing: " + html);
+        assertFalse(html.contains("<h2>Files</h2>"), () -> "Files section is rendered: " + html);
+        assertFalse(html.contains("<h2>Rules</h2>"), () -> "Rules section is rendered: " + html);
+        assertFalse(html.contains("<h2>Details</h2>"), () -> "Details section is rendered: " + html);
+    }
+
+    /** GH-173: the sections with content are kept, if the empty ones are left out. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-289")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "hideEmptySections", value = "true")
+    @Test
+    public void testSectionsWithContentAreKept(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        String html = readReport(mojo);
+        assertTrue(html.contains("<h2>Files</h2>"), () -> "Files section is missing: " + html);
+        assertTrue(html.contains("<h2>Rules</h2>"), () -> "Rules section is missing: " + html);
+        assertTrue(html.contains("<h2>Details</h2>"), () -> "Details section is missing: " + html);
+    }
+
+    private static String readReport(CheckstyleReport mojo) throws IOException {
+        return new String(
+                Files.readAllBytes(new File(mojo.getReportOutputDirectory(), mojo.getOutputPath() + ".html").toPath()),
+                StandardCharsets.UTF_8);
     }
 
     /** The rules section of the report: from its heading to the next section. */

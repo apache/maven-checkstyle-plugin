@@ -107,9 +107,21 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
 
     /**
      * Specifies if the build should fail upon a violation.
+     * Which severities count as a violation is set by {@link #violationSeverity}.
      */
     @Parameter(defaultValue = "false")
     protected boolean failsOnError;
+
+    /**
+     * The lowest severity level that is considered a violation by {@link #failsOnError}.
+     * Valid values are "<code>error</code>", "<code>warning</code>" and "<code>info</code>".
+     * For instance, set it to "<code>warning</code>" to fail on the violations of <code>google_checks.xml</code>,
+     * whose checks all have the severity <code>warning</code>.
+     *
+     * @since 3.6.1
+     */
+    @Parameter(property = "checkstyle.violationSeverity", defaultValue = "error")
+    protected String violationSeverity = "error";
 
     /**
      * <p>
@@ -347,6 +359,15 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     private boolean enableRulesSummary;
 
     /**
+     * Specifies if the Rules summary should also list the configured rules that are not violated.
+     * Only used if <code>enableRulesSummary</code> is <code>true</code>.
+     *
+     * @since 3.7.0
+     */
+    @Parameter(property = "checkstyle.showRulesWithoutViolation", defaultValue = "false")
+    private boolean showRulesWithoutViolation;
+
+    /**
      * Specifies if the Severity summary should be enabled or not.
      */
     @Parameter(property = "checkstyle.enable.severity.summary", defaultValue = "true")
@@ -357,6 +378,15 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      */
     @Parameter(property = "checkstyle.enable.files.summary", defaultValue = "true")
     private boolean enableFilesSummary;
+
+    /**
+     * Specifies if the Files, Rules and Details sections are left out of the report when they would be empty,
+     * that is when no file has a violation. Sections that are disabled are never rendered.
+     *
+     * @since 3.7.0
+     */
+    @Parameter(property = "checkstyle.hideEmptySections", defaultValue = "false")
+    private boolean hideEmptySections;
 
     /**
      * The Plugin Descriptor.
@@ -565,8 +595,10 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
                     linkXRef ? constructXrefLocation(xrefTestLocation, true) : null,
                     linkXRef ? getTestSourceDirectories() : Collections.emptyList(),
                     enableRulesSummary,
+                    showRulesWithoutViolation,
                     enableSeveritySummary,
                     enableFilesSummary,
+                    hideEmptySections,
                     results);
             if (treeWalkerNames != null) {
                 r.setTreeWalkerNames(treeWalkerNames);

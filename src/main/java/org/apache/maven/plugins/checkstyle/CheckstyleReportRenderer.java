@@ -25,9 +25,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import com.puppycrawl.tools.checkstyle.ModuleFactory;
+import com.puppycrawl.tools.checkstyle.PackageNamesLoader;
+import com.puppycrawl.tools.checkstyle.PackageObjectFactory;
+import com.puppycrawl.tools.checkstyle.TreeWalkerFilter;
 import com.puppycrawl.tools.checkstyle.api.AuditEvent;
+import com.puppycrawl.tools.checkstyle.api.BeforeExecutionFileFilter;
 import com.puppycrawl.tools.checkstyle.api.CheckstyleException;
 import com.puppycrawl.tools.checkstyle.api.Configuration;
+import com.puppycrawl.tools.checkstyle.api.Filter;
 import com.puppycrawl.tools.checkstyle.api.SeverityLevel;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.maven.doxia.sink.Sink;
@@ -56,9 +62,13 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
 
     private final boolean enableRulesSummary;
 
+    private final boolean showRulesWithoutViolation;
+
     private final boolean enableSeveritySummary;
 
     private final boolean enableFilesSummary;
+
+    private final boolean hideEmptySections;
 
     private final SiteTool siteTool;
 
@@ -74,6 +84,9 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
 
     private final CheckstyleResults results;
 
+    /** Resolves configured module names to classes, created when first needed. */
+    private ModuleFactory moduleFactory;
+
     public CheckstyleReportRenderer(
             Sink sink,
             I18N i18n,
@@ -85,8 +98,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             String xrefTestLocation,
             List<File> testSourceDirectories,
             boolean enableRulesSummary,
+            boolean showRulesWithoutViolation,
             boolean enableSeveritySummary,
             boolean enableFilesSummary,
+            boolean hideEmptySections,
             CheckstyleResults results) {
         super(sink);
         this.i18n = i18n;
@@ -98,8 +113,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         this.xrefTestLocation = xrefTestLocation;
         this.testSourceDirectories = testSourceDirectories;
         this.enableRulesSummary = enableRulesSummary;
+        this.showRulesWithoutViolation = showRulesWithoutViolation;
         this.enableSeveritySummary = enableSeveritySummary;
         this.enableFilesSummary = enableFilesSummary;
+        this.hideEmptySections = hideEmptySections;
         this.results = results;
         this.checkstyleConfig = results.getConfiguration();
     }
@@ -191,6 +208,13 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             return;
         }
 
+        // Top level should be the checker.
+        boolean isChecker = "checker".equalsIgnoreCase(checkstyleConfig.getName());
+        List<ConfReference> refs = isChecker ? sortConfiguration(results) : Collections.emptyList();
+        if (hideEmptySections && isChecker && refs.isEmpty()) {
+            return;
+        }
+
         startSection(getI18nString("rules"));
 
         startTable();
@@ -202,10 +226,9 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             getI18nString("column.severity")
         });
 
-        // Top level should be the checker.
-        if ("checker".equalsIgnoreCase(checkstyleConfig.getName())) {
+        if (isChecker) {
             String category = null;
-            for (ConfReference ref : sortConfiguration(results)) {
+            for (ConfReference ref : refs) {
                 renderRuleRow(ref, results, category);
 
                 category = ref.category;
@@ -401,6 +424,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             return;
         }
 
+        if (hideEmptySections && !hasViolations()) {
+            return;
+        }
+
         startSection(getI18nString("files"));
 
         startTable();
@@ -460,6 +487,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     }
 
     private void renderDetailsSection() {
+        if (hideEmptySections && !hasViolations()) {
+            return;
+        }
+
         startSection(getI18nString("details"));
 
         // Sort the files before writing their details to the report
@@ -494,6 +525,18 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         }
 
         endSection();
+    }
+
+    /**
+     * @return <code>true</code> if at least one file has a violation
+     */
+    private boolean hasViolations() {
+        for (String filename : results.getFiles().keySet()) {
+            if (!results.getFileViolations(filename).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void renderFileEvents(List<AuditEvent> eventList, String filename) {
@@ -639,14 +682,66 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
                     }
                 }
 
-                if (violations > 0) // forget rules without violations
-                {
+                if (violations > 0) {
+                    // Rule with violations: the source name of a violation is the fully qualified class name of
+                    // the check, which gives the category.
                     String category = RuleUtil.getCategory(lastMatchedEvent);
 
                     result.add(new ConfReference(category, childConfig, parent, violations, result.size()));
+                } else if (showRulesWithoutViolation) {
+                    // Rule without violations, listed on request: there is no violation to take the category from,
+                    // and the configured name may be a short name like "LineLength". Resolve the configured name
+                    // to the class of the module, as Checkstyle does, to get the fully qualified class name.
+                    Class<?> moduleClass = getModuleClass(ruleName);
+
+                    // Filters, like SuppressWarningsFilter, are configured like rules, but they are no rules and
+                    // never cause violations: leave them out. A module which cannot be resolved is listed anyway.
+                    if (moduleClass == null || !isFilter(moduleClass)) {
+                        // Take the category from the class name. If the module cannot be resolved, take it from the
+                        // configured name: a fully qualified class name still gives the right category, a short
+                        // name gives "extension".
+                        String category = RuleUtil.getCategory(moduleClass == null ? ruleName : moduleClass.getName());
+
+                        result.add(new ConfReference(category, childConfig, parent, 0, result.size()));
+                    }
                 }
+                // else: rule without violations, not listed by default (see showRulesWithoutViolation)
             }
         }
+    }
+
+    /**
+     * Resolve a configured module name, which may be a short name like <code>LineLength</code> or a fully qualified
+     * class name, to the class of the module the way Checkstyle does.
+     *
+     * @param moduleName the configured module name
+     * @return the class of the module, or <code>null</code> if it cannot be resolved
+     */
+    private Class<?> getModuleClass(String moduleName) {
+        try {
+            if (moduleFactory == null) {
+                ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+                if (classLoader == null) {
+                    classLoader = PackageNamesLoader.class.getClassLoader();
+                }
+                moduleFactory = new PackageObjectFactory(PackageNamesLoader.getPackageNames(classLoader), classLoader);
+            }
+            return moduleFactory.createModule(moduleName).getClass();
+        } catch (CheckstyleException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether a module is a filter: filters are configured like rules, but are no rules and never cause violations.
+     *
+     * @param moduleClass the class of the module
+     * @return <code>true</code> if the module is a filter
+     */
+    private static boolean isFilter(Class<?> moduleClass) {
+        return Filter.class.isAssignableFrom(moduleClass)
+                || TreeWalkerFilter.class.isAssignableFrom(moduleClass)
+                || BeforeExecutionFileFilter.class.isAssignableFrom(moduleClass);
     }
 
     private static class ConfReference implements Comparable<ConfReference> {
