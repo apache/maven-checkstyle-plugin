@@ -125,6 +125,8 @@ public class CheckstyleExecutorRequest {
      */
     private boolean omitIgnoredModules;
 
+    private File xpathSuppressionsFile;
+
     /**
      * Constructor.
      */
@@ -470,6 +472,25 @@ public class CheckstyleExecutorRequest {
      */
     public CheckstyleExecutorRequest setOmitIgnoredModules(boolean omitIgnoredModules) {
         this.omitIgnoredModules = omitIgnoredModules;
+        return this;
+    }
+
+    /**
+     * Returns the file to write the XPath suppressions for the violations to, if they are to be generated.
+     *
+     * @return the file, or <code>null</code> if no XPath suppressions are generated
+     */
+    public File getXpathSuppressionsFile() {
+        return xpathSuppressionsFile;
+    }
+
+    /**
+     * @param xpathSuppressionsFile the file to write an XPath suppressions file for the violations to, as the
+     *            Checkstyle command line does for <code>--generate-xpath-suppression</code>
+     * @return this object
+     */
+    public CheckstyleExecutorRequest setXpathSuppressionsFile(File xpathSuppressionsFile) {
+        this.xpathSuppressionsFile = xpathSuppressionsFile;
         return this;
     }
 }

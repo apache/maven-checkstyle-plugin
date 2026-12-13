@@ -64,12 +64,13 @@ Rulesets from older plugin versions are listed on the [Predefined Rulesets](./co
 Goals Overview
 --------------
 
-The Checkstyle Plugin has three goals:
+The Checkstyle Plugin has four goals:
 
 - [checkstyle:check](./check-mojo.html) performs Checkstyle analysis and logs violations to the console.
   It fails the build on violations by default, and binds to the `verify` phase.
   It can also re-use the result of an earlier `checkstyle:checkstyle` run.
 - [checkstyle:checkstyle](./checkstyle-mojo.html) is a reporting goal that performs Checkstyle analysis and generates a report on violations.
+- [checkstyle:generate-suppressions](./generate-suppressions-mojo.html) writes an XPath suppressions file for the current violations, so that you can adopt a ruleset on existing code.
 - [checkstyle:checkstyle-aggregate](./checkstyle-aggregate-mojo.html) is a reporting goal that generates one report for all modules of a multi-module build.
   Run it from the root project.
 

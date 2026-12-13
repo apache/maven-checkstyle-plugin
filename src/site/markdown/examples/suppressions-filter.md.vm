@@ -75,3 +75,61 @@ Example: `pom.xml` - This configuration specifies the suppressions filter for Ch
 The plugin applies the suppressions file itself, so `checkstyle.xml` needs no `SuppressionFilter` module.
 The plugin also passes the path of the file to Checkstyle in the `checkstyle.suppressions.file` property.
 If your Checkstyle configuration refers to the file under another property name, set that name with the `suppressionsFileExpression` parameter.
+
+<a id="Generating_XPath_Suppressions"></a>
+
+## Adopt a ruleset on existing code
+
+To adopt a ruleset on code that already breaks it, generate suppressions for the current violations.
+New violations are then reported, and you can remove the suppressions as you fix the code.
+The `generate-suppressions` goal does what `--generate-xpath-suppression` does in the Checkstyle command line.
+It uses the same configuration and files as `check`, writes an XPath suppressions file, and never fails the build because of violations:
+
+```
+mvn checkstyle:generate-suppressions
+```
+
+The goal writes `target/checkstyle-xpath-suppressions.xml` by default.
+Set `xpathSuppressionsFile` or `-Dcheckstyle.xpath.suppressions.file` to write it elsewhere.
+An existing file is overwritten.
+If there are no violations, the file is empty.
+Checkstyle does not report the violations that `suppressionsLocation` already suppresses, so they are not in the generated file either.
+
+Example: `checkstyle-xpath-suppressions.xml`
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionXpathFilter Experimental Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2_xpath_experimental.dtd">
+<suppressions>
+<suppress-xpath
+       files="MyClass.java"
+       checks="EmptyStatementCheck"
+       query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='MyClass']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='run']]/SLIST/EMPTY_STAT"/>
+</suppressions>
+```
+
+Review the file, and move it to a directory in your sources, for example `src/config`.
+The `suppressionsLocation` parameter does not apply XPath suppressions.
+Add the [`SuppressionXpathFilter`](https://checkstyle.org/filters/suppressionxpathfilter.html) module to the `TreeWalker` in your Checkstyle configuration instead, and pass the path of the file in a property with `propertyExpansion`:
+
+```xml
+<module name="Checker">
+  <module name="TreeWalker">
+    ...
+    <module name="SuppressionXpathFilter">
+      <property name="file" value="${esc.dollar}{xpath.suppressions.file}"/>
+    </module>
+  </module>
+</module>
+```
+
+```xml
+<configuration>
+  <configLocation>checkstyle.xml</configLocation>
+  <propertyExpansion>xpath.suppressions.file=${esc.dollar}{basedir}/src/config/checkstyle-xpath-suppressions.xml</propertyExpansion>
+</configuration>
+```
+
+The goal needs a `TreeWalker` module in the configuration, and logs a warning and writes an empty file without one.
