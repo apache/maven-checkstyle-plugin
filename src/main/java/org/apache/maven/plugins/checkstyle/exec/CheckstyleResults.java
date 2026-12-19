@@ -38,6 +38,11 @@ public class CheckstyleResults {
 
     private Configuration configuration;
 
+    /**
+     * Summary for the check goal to report as a build failure, or {@code null} when no failure was recorded.
+     */
+    private String checkGoalFailureMessage;
+
     public CheckstyleResults() {
         files = new HashMap<>();
     }
@@ -117,5 +122,23 @@ public class CheckstyleResults {
 
     public void setConfiguration(Configuration configuration) {
         this.configuration = configuration;
+    }
+
+    /**
+     * Returns the summary that the check goal reports as a build failure.
+     *
+     * @return the failure summary, or {@code null} when no failure was recorded
+     */
+    public String getCheckGoalFailureMessage() {
+        return checkGoalFailureMessage;
+    }
+
+    /**
+     * Records the summary for the check goal to report as a build failure.
+     *
+     * @param checkGoalFailureMessage the failure summary, or {@code null} when no failure was recorded
+     */
+    public void setCheckGoalFailureMessage(String checkGoalFailureMessage) {
+        this.checkGoalFailureMessage = checkGoalFailureMessage;
     }
 }
