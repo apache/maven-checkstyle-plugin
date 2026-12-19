@@ -36,6 +36,7 @@ import org.apache.maven.execution.DefaultMavenExecutionRequest;
 import org.apache.maven.execution.MavenExecutionRequest;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.internal.aether.DefaultRepositorySystemSessionFactory;
+import org.apache.maven.model.Build;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -220,6 +221,46 @@ public class CheckstyleReportScenarioTest {
         mojo.execute();
 
         assertReportGenerated(mojo);
+    }
+
+    /** MCHECKSTYLE-444: by default, generated resources under the build directory are included in the report. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-444")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @Test
+    public void testGeneratedResourcesIncludedByDefault(CheckstyleReport mojo) throws Exception {
+        Build build = new Build();
+        build.setDirectory(new File(testMavenProject.getBasedir(), "build").getAbsolutePath());
+        testMavenProject.getModel().setBuild(build);
+
+        mojo.execute();
+
+        assertReportGenerated(mojo);
+        String result = read(mojo, "target/checkstyle-result.xml");
+        assertTrue(result.contains("app.properties"), () -> "Missing src main resource in: " + result);
+        assertTrue(result.contains("test-app.properties"), () -> "Missing src test resource in: " + result);
+        assertTrue(result.contains("gen.properties"), () -> "Missing generated main resource in: " + result);
+        assertTrue(result.contains("test-gen.properties"), () -> "Missing generated test resource in: " + result);
+    }
+
+    /** MCHECKSTYLE-444: with excludeGeneratedResources, generated resources under the build directory are excluded. */
+    @Basedir("/report-scenarios/MCHECKSTYLE-444")
+    @InjectMojo(goal = "checkstyle", pom = "pom.xml")
+    @MojoParameter(name = "excludeGeneratedResources", value = "true")
+    @Test
+    public void testExcludeGeneratedResources(CheckstyleReport mojo) throws Exception {
+        Build build = new Build();
+        build.setDirectory(new File(testMavenProject.getBasedir(), "build").getAbsolutePath());
+        testMavenProject.getModel().setBuild(build);
+
+        mojo.execute();
+
+        assertReportGenerated(mojo);
+        String result = read(mojo, "target/checkstyle-result.xml");
+        assertTrue(result.contains("app.properties"), () -> "Missing src main resource in: " + result);
+        assertTrue(result.contains("test-app.properties"), () -> "Missing src test resource in: " + result);
+        assertFalse(result.contains("gen.properties"), () -> "Generated main resource was not excluded: " + result);
+        assertFalse(
+                result.contains("test-gen.properties"), () -> "Generated test resource was not excluded: " + result);
     }
 
     /** MCHECKSTYLE-253: Java 8 syntax is parsed. */
