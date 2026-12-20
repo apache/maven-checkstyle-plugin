@@ -57,6 +57,16 @@ With this example, the plugin looks for `checkstyle.xml` in these places:
 - as a URL;
 - as a resource on the plugin classpath, for example in a JAR that you add as a plugin dependency, as the [multimodule example](./multi-module-config.html) shows.
 
+The plugin downloads a URL itself, not through Maven's repository system, so the proxy and server settings in `settings.xml` do not apply to it.
+Behind a proxy, use one of these options:
+
+- Package the configuration in a JAR and add it as a plugin dependency, as the [multimodule example](./multi-module-config.html) shows.
+  Maven downloads the JAR like any other dependency, through the proxy in `settings.xml`.
+- Set the JVM proxy properties, for example `-Dhttps.proxyHost=proxy.example.com -Dhttps.proxyPort=8080`, in `MAVEN_OPTS` or `.mvn/jvm.config`.
+  This works only for a proxy that does not require authentication.
+
+The same applies to `suppressionsLocation`, `headerLocation` and `propertiesLocation`.
+
 Two predefined configurations ship with Checkstyle, and the plugin uses the Sun one by default:
 
 - `sun_checks.xml`: [Sun code conventions](https://checkstyle.org/sun_style.html) (default).
