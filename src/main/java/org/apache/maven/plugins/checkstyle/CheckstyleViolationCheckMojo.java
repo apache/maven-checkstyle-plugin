@@ -164,6 +164,15 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private boolean logViolationsToConsole;
 
     /**
+     * Show warnings below {@link #violationSeverity} when {@link #logViolationsToConsole} is enabled.
+     * This does not change the violation count or the build failure threshold.
+     *
+     * @since 3.7.0
+     */
+    @Parameter(property = "checkstyle.logWarnings", defaultValue = "false")
+    private boolean logWarnings;
+
+    /**
      * Output the detected violation count to the console.
      * The count only includes the violations that reach the lowest severity level ({@link #violationSeverity})
      * and are not ignored by {@link #violationIgnore}. If there are any, it is followed by the number of violations
@@ -868,7 +877,8 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
 
         violations.stream()
-                .filter(violation -> reachesViolationSeverity(violation.getSeverity()))
+                .filter(violation -> reachesViolationSeverity(violation.getSeverity())
+                        || (logWarnings && "warning".equals(violation.getSeverity())))
                 .filter(violation -> !ignore(ignores, violation.getSource()))
                 .forEach(violation -> {
                     final String message = String.format(
