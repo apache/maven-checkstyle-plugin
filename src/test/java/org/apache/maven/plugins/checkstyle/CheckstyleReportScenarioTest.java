@@ -154,15 +154,15 @@ public class CheckstyleReportScenarioTest {
         assertFalse(resultFileMentions("test.properties"));
     }
 
-    /** MCHECKSTYLE-193: control for the two tests above, the resource is checked and fails the build. */
+    /** #656: resources with violations still produce a report when failsOnError is enabled. */
     @Basedir("/report-scenarios/MCHECKSTYLE-193")
     @InjectMojo(goal = "checkstyle", pom = "pom.xml")
     @Test
-    public void testResourceIsCheckedByDefault(CheckstyleReport mojo) {
-        MojoExecutionException failure = assertThrows(MojoExecutionException.class, mojo::execute);
-        assertTrue(
-                failure.getCause().getCause().getMessage().contains("There is 1 error reported by Checkstyle"),
-                () -> "Unexpected failure: " + failure.getCause().getCause());
+    public void testResourceIsCheckedByDefault(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertReportGenerated(mojo);
+        assertTrue(resultFileMentions("test.properties"));
     }
 
     /** MCHECKSTYLE-351: by default, failsOnError ignores the warnings of google_checks.xml. */
@@ -175,19 +175,15 @@ public class CheckstyleReportScenarioTest {
         assertReportGenerated(mojo);
     }
 
-    /** MCHECKSTYLE-351: with violationSeverity warning, failsOnError fails on the warnings of google_checks.xml. */
+    /** MCHECKSTYLE-351: reports still generate when warning severity is selected and failsOnError is enabled. */
     @Basedir("/report-scenarios/MCHECKSTYLE-351")
     @InjectMojo(goal = "checkstyle", pom = "pom.xml")
     @MojoParameter(name = "violationSeverity", value = "warning")
     @Test
-    public void testFailsOnErrorWithViolationSeverityWarning(CheckstyleReport mojo) {
-        MojoExecutionException failure = assertThrows(MojoExecutionException.class, mojo::execute);
-        assertTrue(
-                failure.getCause()
-                        .getCause()
-                        .getMessage()
-                        .contains("There are 3 violations of severity warning or higher reported by Checkstyle"),
-                () -> "Unexpected failure: " + failure.getCause().getCause());
+    public void testReportStillGeneratesWithViolationSeverityWarning(CheckstyleReport mojo) throws Exception {
+        mojo.execute();
+
+        assertReportGenerated(mojo);
     }
 
     /** MCHECKSTYLE-351: an invalid violationSeverity is rejected. */
