@@ -40,6 +40,7 @@ import org.apache.maven.doxia.sink.Sink;
 import org.apache.maven.doxia.tools.SiteTool;
 import org.apache.maven.doxia.util.DoxiaUtils;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleResults;
+import org.apache.maven.plugins.checkstyle.exec.CheckstyleVersion;
 import org.apache.maven.project.MavenProject;
 import org.apache.maven.reporting.AbstractMavenReportRenderer;
 import org.codehaus.plexus.i18n.I18N;
@@ -143,7 +144,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         sink.link("https://checkstyle.org/");
         sink.text("Checkstyle");
         sink.link_();
-        String version = getCheckstyleVersion();
+        String version = CheckstyleVersion.get();
         if (version != null) {
             sink.text(" ");
             sink.text(version);
@@ -626,17 +627,6 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
                 suffix = "";
         }
         sink.text(getI18nString(level + suffix));
-    }
-
-    /**
-     * Get the effective Checkstyle version at runtime.
-     *
-     * @return the MANIFEST implementation version of Checkstyle API package (can be <code>null</code>)
-     */
-    private String getCheckstyleVersion() {
-        Package checkstyleApiPackage = Configuration.class.getPackage();
-
-        return checkstyleApiPackage == null ? null : checkstyleApiPackage.getImplementationVersion();
     }
 
     private List<ConfReference> sortConfiguration(CheckstyleResults results) {
