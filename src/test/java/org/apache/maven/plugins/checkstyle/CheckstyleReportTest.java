@@ -186,10 +186,13 @@ public class CheckstyleReportTest {
     @Test
     @Disabled // TODO the junit 3 version produce a false exception (see description in PR
     // https://github.com/apache/maven-checkstyle-plugin/pull/645)
+    // See https://github.com/apache/maven-checkstyle-plugin/issues/656
     public void testFailOnError(CheckstyleReport mojo) {
         try {
             mojo.execute();
-            assertGeneratedReport(mojo); // TODO if this necessary
+            // TODO if this necessary
+            // See https://github.com/apache/maven-checkstyle-plugin/issues/656
+            assertGeneratedReport(mojo);
             fail("Must throw exception on errors");
         } catch (Exception e) {
             assertNotNull(e.getMessage());

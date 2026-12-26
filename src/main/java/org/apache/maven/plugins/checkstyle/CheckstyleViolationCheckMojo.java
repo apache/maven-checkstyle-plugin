@@ -413,6 +413,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      * @since 2.13
      */
     // Compatibility with all Maven 3: default of 'project.testCompileSourceRoots' is done manually because of MNG-5440
+    // See https://github.com/apache/maven-checkstyle-plugin/issues/807
     @Parameter
     private List<String> testSourceDirectories;
 
@@ -441,6 +442,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      * @since 2.13
      */
     // Compatibility with all Maven 3: default of 'project.compileSourceRoots' is done manually because of MNG-5440
+    // See https://github.com/apache/maven-checkstyle-plugin/issues/807
     @Parameter
     private List<String> sourceDirectories;
 
@@ -1072,6 +1074,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         if (checkstylePlugin != null) {
             for (Dependency dep : checkstylePlugin.getDependencies()) {
                 // @todo if we can filter on hints, it should be done here...
+                // See https://github.com/apache/maven-checkstyle-plugin/issues/801
                 String depKey = dep.getGroupId() + ":" + dep.getArtifactId();
                 artifacts.add(plugin.getArtifactMap().get(depKey));
             }

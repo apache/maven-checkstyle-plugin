@@ -105,6 +105,7 @@ public class CheckstyleAggregateReport extends AbstractCheckstyleReport {
     @Override
     public boolean canGenerateReport() {
         // TODO: would be good to scan the files here
+        // See https://github.com/apache/maven-checkstyle-plugin/issues/803
         return !skip && project.isExecutionRoot() && reactorProjects.size() > 1;
     }
 }

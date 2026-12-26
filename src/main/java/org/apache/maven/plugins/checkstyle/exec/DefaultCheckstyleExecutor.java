@@ -110,6 +110,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
         // Config is less critical than License, locator can still be used.
         // configureResourceLocator( configurationLocator, request, request.getConfigurationArtifacts() );
+        // See https://github.com/apache/maven-checkstyle-plugin/issues/801
 
         List<File> files;
         try {
@@ -259,6 +260,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                 // TODO: should be a failure, not an error. Report is not meant to
                 // throw an exception here (so site would
                 // work regardless of config), but should record this information
+                // See https://github.com/apache/maven-checkstyle-plugin/issues/656
                 throw new CheckstyleExecutorException(message.toString());
             } else {
                 logger.info(message.toString());
@@ -526,6 +528,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
      *
      * @return the MANIFEST implementation version of Checkstyle API package (can be <code>null</code>)
      * @todo Copied from CheckstyleReportGenerator - move to a utility class
+     *       See https://github.com/apache/maven-checkstyle-plugin/issues/804
      */
     private String getCheckstyleVersion() {
         Package checkstyleApiPackage = Configuration.class.getPackage();
@@ -892,6 +895,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             // MCHECKSTYLE-131 ( olamy ) I don't like this hack.
             // (dkulp) Me either.   It really pollutes the location stuff
             // by allowing searches of stuff outside the current module.
+            // See https://github.com/apache/maven-checkstyle-plugin/issues/806
             File dir = parent.getFile().getParentFile();
             resourceManager.addSearchPath(FileResourceLoader.ID, dir.getAbsolutePath());
             parent = parent.getParent();

@@ -281,6 +281,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      * @since 2.13
      */
     // Compatibility with all Maven 3: default of 'project.compileSourceRoots' is done manually because of MNG-5440
+    // See https://github.com/apache/maven-checkstyle-plugin/issues/807
     @Parameter
     private List<String> sourceDirectories;
 
@@ -302,6 +303,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      * @since 2.13
      */
     // Compatibility with all Maven 3: default of 'project.testCompileSourceRoots' is done manually because of MNG-5440
+    // See https://github.com/apache/maven-checkstyle-plugin/issues/807
     @Parameter
     private List<String> testSourceDirectories;
 
@@ -652,6 +654,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
         if (checkstylePlugin != null) {
             for (Dependency dep : checkstylePlugin.getDependencies()) {
                 // @todo if we can filter on hints, it should be done here...
+                // See https://github.com/apache/maven-checkstyle-plugin/issues/801
                 String depKey = dep.getGroupId() + ":" + dep.getArtifactId();
                 artifacts.add(plugin.getArtifactMap().get(depKey));
             }
@@ -685,6 +688,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
                 }
             } else {
                 // TODO: failure if not a report
+                // See https://github.com/apache/maven-checkstyle-plugin/issues/802
                 throw new MavenReportException(
                         "Invalid output file format: (" + outputFileFormat + "). Must be 'plain', 'sarif' or 'xml'.");
             }
