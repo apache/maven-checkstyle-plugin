@@ -128,6 +128,11 @@ public class CheckstyleExecutorRequest {
     private File xpathSuppressionsFile;
 
     /**
+     * @since 3.7.0
+     */
+    private boolean excludeGeneratedResources;
+
+    /**
      * Constructor.
      */
     public CheckstyleExecutorRequest() {
@@ -491,6 +496,24 @@ public class CheckstyleExecutorRequest {
      */
     public CheckstyleExecutorRequest setXpathSuppressionsFile(File xpathSuppressionsFile) {
         this.xpathSuppressionsFile = xpathSuppressionsFile;
+        return this;
+    }
+
+    /**
+     * @return whether generated resources in the build directory are excluded
+     * @since 3.7.0
+     */
+    public boolean isExcludeGeneratedResources() {
+        return excludeGeneratedResources;
+    }
+
+    /**
+     * @param excludeGeneratedResources whether to exclude generated resources in the build directory
+     * @return this object
+     * @since 3.7.0
+     */
+    public CheckstyleExecutorRequest setExcludeGeneratedResources(boolean excludeGeneratedResources) {
+        this.excludeGeneratedResources = excludeGeneratedResources;
         return this;
     }
 }
