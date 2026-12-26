@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -62,6 +63,12 @@ import org.codehaus.plexus.util.FileUtils;
  * Base abstract class for Checkstyle reports.
  */
 public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
+    /**
+     * The valid values of <code>outputFileFormat</code>, for the report goals and the <code>check</code> goal.
+     */
+    static final List<String> OUTPUT_FILE_FORMATS =
+            Collections.unmodifiableList(Arrays.asList("plain", "sarif", "xml"));
+
     protected static final String JAVA_FILES = "**\\/*.java";
 
     private static final String DEFAULT_CONFIG_LOCATION = "sun_checks.xml";
@@ -672,6 +679,12 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
         AuditListener listener = null;
 
         if (outputFileFormat != null && !outputFileFormat.isEmpty()) {
+            // validate before opening the output file, so that an invalid format doesn't create or truncate it
+            if (!OUTPUT_FILE_FORMATS.contains(outputFileFormat)) {
+                throw new MavenReportException(
+                        "Invalid output file format: (" + outputFileFormat + "). Must be 'plain', 'sarif' or 'xml'.");
+            }
+
             File resultFile = outputFile;
 
             OutputStream out = getOutputStream(resultFile);
@@ -680,17 +693,12 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
                 listener = new XMLLogger(out, OutputStreamOptions.CLOSE);
             } else if ("plain".equals(outputFileFormat)) {
                 listener = new DefaultLogger(out, OutputStreamOptions.CLOSE);
-            } else if ("sarif".equals(outputFileFormat)) {
+            } else { // sarif
                 try {
                     listener = new SarifLogger(out, OutputStreamOptions.CLOSE);
                 } catch (IOException e) {
                     throw new MavenReportException("Failed to create SarifLogger", e);
                 }
-            } else {
-                // TODO: failure if not a report
-                // See https://github.com/apache/maven-checkstyle-plugin/issues/802
-                throw new MavenReportException(
-                        "Invalid output file format: (" + outputFileFormat + "). Must be 'plain', 'sarif' or 'xml'.");
             }
         }
 

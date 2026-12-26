@@ -1008,6 +1008,12 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         AuditListener listener = null;
 
         if (outputFileFormat != null && !outputFileFormat.isEmpty()) {
+            // validate before opening the output file, so that an invalid format doesn't create or truncate it
+            if (!AbstractCheckstyleReport.OUTPUT_FILE_FORMATS.contains(outputFileFormat)) {
+                throw new MojoFailureException(
+                        "Invalid output file format: (" + outputFileFormat + "). Must be 'plain', 'sarif' or 'xml'.");
+            }
+
             File resultFile = outputFile;
 
             OutputStream out = getOutputStream(resultFile);
@@ -1029,7 +1035,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 } catch (IOException e) {
                     throw new MojoExecutionException("Unable to create temporary file", e);
                 }
-            } else if ("sarif".equals(outputFileFormat)) {
+            } else { // sarif
                 try {
                     // Write a sarif output file to the standard output file,
                     // and write an XML output file to the temp directory that can be used to count violations
@@ -1044,9 +1050,6 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 } catch (IOException e) {
                     throw new MojoExecutionException("Unable to create temporary file", e);
                 }
-            } else {
-                throw new MojoFailureException(
-                        "Invalid output file format: (" + outputFileFormat + "). Must be 'plain' or 'xml'.");
             }
         }
 
