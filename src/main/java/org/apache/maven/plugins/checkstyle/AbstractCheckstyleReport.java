@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import com.puppycrawl.tools.checkstyle.DefaultLogger;
 import com.puppycrawl.tools.checkstyle.SarifLogger;
@@ -37,11 +36,7 @@ import com.puppycrawl.tools.checkstyle.XMLLogger;
 import com.puppycrawl.tools.checkstyle.api.AuditListener;
 import com.puppycrawl.tools.checkstyle.api.AutomaticBean.OutputStreamOptions;
 import com.puppycrawl.tools.checkstyle.api.CheckstyleException;
-import org.apache.maven.artifact.Artifact;
 import org.apache.maven.execution.MavenSession;
-import org.apache.maven.model.Dependency;
-import org.apache.maven.model.Plugin;
-import org.apache.maven.model.PluginManagement;
 import org.apache.maven.model.Resource;
 import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.plugins.annotations.Parameter;
@@ -579,8 +574,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
 
         try {
             CheckstyleExecutorRequest request = createRequest()
-                    .setLicenseArtifacts(collectArtifacts("license"))
-                    .setConfigurationArtifacts(collectArtifacts("configuration"))
+                    .setLicenseArtifacts(PluginDependencies.collectArtifacts(project, plugin))
                     .setOmitIgnoredModules(omitIgnoredModules)
                     .setConfigLocation(effectiveConfigLocation);
 
@@ -632,35 +626,6 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      * @throws MavenReportException if something goes wrong during creation
      */
     protected abstract CheckstyleExecutorRequest createRequest() throws MavenReportException;
-
-    private List<Artifact> collectArtifacts(String hint) {
-        List<Artifact> artifacts = new ArrayList<>();
-
-        PluginManagement pluginManagement = project.getBuild().getPluginManagement();
-        if (pluginManagement != null) {
-            artifacts.addAll(getCheckstylePluginDependenciesAsArtifacts(pluginManagement.getPluginsAsMap(), hint));
-        }
-
-        artifacts.addAll(
-                getCheckstylePluginDependenciesAsArtifacts(project.getBuild().getPluginsAsMap(), hint));
-
-        return artifacts;
-    }
-
-    private List<Artifact> getCheckstylePluginDependenciesAsArtifacts(Map<String, Plugin> plugins, String hint) {
-        List<Artifact> artifacts = new ArrayList<>();
-
-        Plugin checkstylePlugin = plugins.get(plugin.getGroupId() + ":" + plugin.getArtifactId());
-        if (checkstylePlugin != null) {
-            for (Dependency dep : checkstylePlugin.getDependencies()) {
-                // @todo if we can filter on hints, it should be done here...
-                // See https://github.com/apache/maven-checkstyle-plugin/issues/801
-                String depKey = dep.getGroupId() + ":" + dep.getArtifactId();
-                artifacts.add(plugin.getArtifactMap().get(depKey));
-            }
-        }
-        return artifacts;
-    }
 
     /**
      * Creates and returns the report generation listener.

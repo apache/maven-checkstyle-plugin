@@ -108,10 +108,6 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
 
         configureResourceLocator(licenseLocator, request, request.getLicenseArtifacts());
 
-        // Config is less critical than License, locator can still be used.
-        // configureResourceLocator( configurationLocator, request, request.getConfigurationArtifacts() );
-        // See https://github.com/apache/maven-checkstyle-plugin/issues/801
-
         List<File> files;
         try {
             files = getFilesToProcess(request);
