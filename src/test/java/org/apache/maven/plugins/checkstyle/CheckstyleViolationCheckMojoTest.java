@@ -30,9 +30,12 @@ import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * @author Edwin Punzalan
@@ -94,6 +97,18 @@ public class CheckstyleViolationCheckMojoTest {
         mojo.execute();
     }
 
+    @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
+    @MojoParameter(name = "skip", value = "true")
+    @Test
+    public void testSkipLogsReason(CheckstyleViolationCheckMojo mojo) throws Exception {
+        Log log = mock(Log.class);
+        mojo.setLog(log);
+
+        mojo.execute();
+
+        verify(log).debug("Skipping Checkstyle execution because property checkstyle.skip is set.");
+    }
+
     @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-plain-output.xml")
     @MojoParameter(name = "failsOnError", value = "true")
     @Test
@@ -138,33 +153,35 @@ public class CheckstyleViolationCheckMojoTest {
     @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
     @MojoParameter(name = "outputFile", value = "src/test/resources/plugin-configs/check-plugin-warning-output.xml")
     @MojoParameter(name = "skipExec", value = "true")
-    @MojoParameter(name = "failOnViolation", value = "false")
+    @MojoParameter(name = "maxAllowedViolations", value = "1")
     @MojoParameter(name = "violationSeverity", value = "error")
     @MojoParameter(name = "logViolationsToConsole", value = "true")
     @MojoParameter(name = "logWarnings", value = "true")
     @Test
     public void testWarningsAreLoggedWhenOptedIn(CheckstyleViolationCheckMojo mojo) throws Exception {
-        Log log = Mockito.mock(Log.class);
+        Log log = mock(Log.class);
         mojo.setLog(log);
 
         mojo.execute();
 
-        Mockito.verify(log).warn(Mockito.contains("A warning violation"));
+        verify(log).error(contains("An error violation"));
+        verify(log).warn(contains("A warning violation"));
     }
 
     @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
     @MojoParameter(name = "outputFile", value = "src/test/resources/plugin-configs/check-plugin-warning-output.xml")
     @MojoParameter(name = "skipExec", value = "true")
-    @MojoParameter(name = "failOnViolation", value = "false")
+    @MojoParameter(name = "maxAllowedViolations", value = "1")
     @MojoParameter(name = "violationSeverity", value = "error")
     @MojoParameter(name = "logViolationsToConsole", value = "true")
     @Test
     public void testWarningsRemainHiddenByDefault(CheckstyleViolationCheckMojo mojo) throws Exception {
-        Log log = Mockito.mock(Log.class);
+        Log log = mock(Log.class);
         mojo.setLog(log);
 
         mojo.execute();
 
-        Mockito.verify(log, Mockito.never()).warn(Mockito.contains("A warning violation"));
+        verify(log).error(contains("An error violation"));
+        verify(log, never()).warn(contains("A warning violation"));
     }
 }

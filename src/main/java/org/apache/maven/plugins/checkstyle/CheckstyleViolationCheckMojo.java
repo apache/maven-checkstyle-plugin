@@ -30,9 +30,13 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.puppycrawl.tools.checkstyle.DefaultLogger;
 import com.puppycrawl.tools.checkstyle.SarifLogger;
@@ -60,9 +64,12 @@ import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.configuration.PlexusConfiguration;
 import org.codehaus.plexus.util.FileUtils;
 import org.codehaus.plexus.util.PathTool;
+import org.codehaus.plexus.util.StringUtils;
 import org.codehaus.plexus.util.xml.pull.MXParser;
 import org.codehaus.plexus.util.xml.pull.XmlPullParser;
 import org.codehaus.plexus.util.xml.pull.XmlPullParserException;
+import org.sonatype.plexus.build.incremental.BuildContext;
+import org.sonatype.plexus.build.incremental.DefaultBuildContext;
 
 /**
  * Performs Checkstyle analysis and outputs violations or a count of violations
@@ -157,20 +164,35 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private boolean logViolationsToConsole;
 
     /**
-     * Also log warning violations that are below the configured violation severity.
+     * Show warnings below {@link #violationSeverity} when {@link #logViolationsToConsole} is enabled.
+     * This does not change the violation count or the build failure threshold.
      *
-     * @since 3.6.1
+     * @since 3.7.0
      */
     @Parameter(property = "checkstyle.logWarnings", defaultValue = "false")
     private boolean logWarnings;
 
     /**
      * Output the detected violation count to the console.
+     * The count only includes the violations that reach the lowest severity level ({@link #violationSeverity})
+     * and are not ignored by {@link #violationIgnore}. If there are any, it is followed by the number of violations
+     * per severity level, e.g. "You have 3 Checkstyle violations (error: 1, warning: 2)".
+     * If there are violations below the severity level that are not ignored, the message adds how many, e.g.
+     * "In addition, there are 4 violations below the violation severity level".
      *
      * @since 3.0.1
      */
     @Parameter(property = "checkstyle.logViolationCount", defaultValue = "true")
     private boolean logViolationCountToConsole;
+
+    /**
+     * Print the absolute path of the file of each violation logged to the console, instead of its path relative to
+     * the base directory of the project. Many IDE terminals make absolute paths clickable.
+     *
+     * @since 3.7.0
+     */
+    @Parameter(property = "checkstyle.printAbsolutePaths", defaultValue = "false")
+    private boolean printAbsolutePaths;
 
     /**
      * Specifies the location of the resources to be used for Checkstyle.
@@ -327,21 +349,34 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private File useFile;
 
     /**
-     * Specifies the names filter of the source files to be excluded for
-     * Checkstyle.
+     * Specifies the names filter of the source files to be excluded for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched in the same way as <code>includes</code>: against the path of a file relative
+     * to the source directory it was found in, for example <code>org/example/generated/**</code>. Several patterns can
+     * be given, separated by commas.
      */
     @Parameter(property = "checkstyle.excludes")
     private String excludes;
 
     /**
      * Specifies the names filter of the source files to be used for Checkstyle.
+     * <p>
+     * Ant-style patterns, applied to every source directory (and test source directory, if
+     * <code>includeTestSourceDirectory</code> is enabled).
+     * The patterns are matched against the path of a file relative to the source directory it was found in
+     * (for example <code>org/example/Foo.java</code> below <code>src/main/java</code>), not relative to the project
+     * base directory, so a pattern like <code>src/**&#47;*.java</code> matches nothing. Several patterns can be given,
+     * separated by commas.
+     * To skip generated sources, use <code>excludeGeneratedSources</code> instead of narrowing the includes.
      */
     @Parameter(property = "checkstyle.includes", defaultValue = JAVA_FILES, required = true)
     private String includes;
 
     /**
-     * Specifies the names filter of the files to be excluded for
-     * Checkstyle when checking resources.
+     * Specifies the names filter of the resource files to be excluded for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched in the same way as <code>resourceIncludes</code>: against the path of a file
+     * relative to the resource directory it was found in. Several patterns can be given, separated by commas.
      *
      * @since 2.11
      */
@@ -349,7 +384,11 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     private String resourceExcludes;
 
     /**
-     * Specifies the names filter of the files to be used for Checkstyle when checking resources.
+     * Specifies the names filter of the resource files to be used for Checkstyle.
+     * <p>
+     * Ant-style patterns, matched against the path of a file relative to the resource directory it was found in
+     * (for example <code>messages/labels.properties</code> below <code>src/main/resources</code>), not relative to
+     * the project base directory. Several patterns can be given, separated by commas.
      *
      * @since 2.11
      */
@@ -499,9 +538,13 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      */
     protected final CheckstyleExecutor checkstyleExecutor;
 
+    private final BuildContext buildContext;
+
     @Inject
-    public CheckstyleViolationCheckMojo(final @Named("default") CheckstyleExecutor checkstyleExecutor) {
+    public CheckstyleViolationCheckMojo(
+            final @Named("default") CheckstyleExecutor checkstyleExecutor, final BuildContext buildContext) {
         this.checkstyleExecutor = checkstyleExecutor;
+        this.buildContext = buildContext;
     }
 
     /**
@@ -509,67 +552,23 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
      */
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
-        checkDeprecatedParameterUsage(sourceDirectory, "sourceDirectory", "sourceDirectories");
-        checkDeprecatedParameterUsage(testSourceDirectory, "testSourceDirectory", "testSourceDirectories");
-        if (skip) {
+        if (isSkipped()) {
             return;
         }
 
         outputXmlFile = outputFile;
 
         if (!skipExec) {
-            String effectiveConfigLocation = configLocation;
-            if (checkstyleRules != null) {
-                if (!DEFAULT_CONFIG_LOCATION.equals(configLocation)) {
-                    throw new MojoExecutionException(
-                            "If you use inline configuration for rules, don't specify " + "a configLocation");
-                }
-                if (checkstyleRules.getChildCount() > 1) {
-                    throw new MojoExecutionException("Currently only one root module is supported");
-                }
-
-                PlexusConfiguration checkerModule = checkstyleRules.getChild(0);
-
-                try {
-                    FileUtils.forceMkdir(rulesFiles.getParentFile());
-                    FileUtils.fileWrite(rulesFiles, checkstyleRulesHeader + checkerModule.toString());
-                } catch (final IOException e) {
-                    throw new MojoExecutionException(e.getMessage(), e);
-                }
-                effectiveConfigLocation = rulesFiles.getAbsolutePath();
-            }
+            String effectiveConfigLocation = getEffectiveConfigLocation();
 
             ClassLoader currentClassLoader = Thread.currentThread().getContextClassLoader();
 
             try {
-                CheckstyleExecutorRequest request = new CheckstyleExecutorRequest();
+                CheckstyleExecutorRequest request = createRequest(effectiveConfigLocation);
                 request.setConsoleListener(getConsoleListener())
                         .setConsoleOutput(consoleOutput)
-                        .setExcludes(excludes)
                         .setFailsOnError(failsOnError)
-                        .setIncludes(includes)
-                        .setResourceIncludes(resourceIncludes)
-                        .setResourceExcludes(resourceExcludes)
-                        .setIncludeResources(includeResources)
-                        .setIncludeTestResources(includeTestResources)
-                        .setIncludeTestSourceDirectory(includeTestSourceDirectory)
-                        .setListener(getListener())
-                        .setProject(project)
-                        .setSourceDirectories(getSourceDirectories())
-                        .setResources(resources)
-                        .setTestResources(testResources)
-                        .setSuppressionsLocation(suppressionsLocation)
-                        .setTestSourceDirectories(getTestSourceDirectories())
-                        .setConfigLocation(effectiveConfigLocation)
-                        .setConfigurationArtifacts(collectArtifacts("config"))
-                        .setPropertyExpansion(propertyExpansion)
-                        .setHeaderLocation(headerLocation)
-                        .setLicenseArtifacts(collectArtifacts("license"))
-                        .setCacheFile(cacheFile)
-                        .setSuppressionsFileExpression(suppressionsFileExpression)
-                        .setEncoding(inputEncoding)
-                        .setPropertiesLocation(propertiesLocation)
-                        .setOmitIgnoredModules(omitIgnoredModules);
+                        .setListener(getListener());
                 checkstyleExecutor.executeCheckstyle(request);
 
             } catch (CheckstyleException e) {
@@ -599,9 +598,10 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             final List<Violation> violationsList = getViolations(xpp);
             long violationCount = countViolations(violationsList);
             printViolations(violationsList);
+            reportViolationsToBuildContext(violationsList);
 
-            String msg = "You have " + violationCount + " Checkstyle violation"
-                    + ((violationCount > 1 || violationCount == 0) ? "s" : "") + ".";
+            String msg = violationCountMessage(
+                    violationCount, countBySeverity(violationsList), countBelowViolationSeverity(violationsList));
 
             if (violationCount > maxAllowedViolations) {
                 if (failOnViolation) {
@@ -625,6 +625,94 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         }
     }
 
+    /**
+     * Tells whether there is nothing to do: <code>checkstyle.skip</code> is set, or the project is a POM without
+     * modules and without files to check.
+     */
+    protected final boolean isSkipped() throws MojoExecutionException, MojoFailureException {
+        checkDeprecatedParameterUsage(sourceDirectory, "sourceDirectory", "sourceDirectories");
+        checkDeprecatedParameterUsage(testSourceDirectory, "testSourceDirectory", "testSourceDirectories");
+        if (skip) {
+            getLog().debug("Skipping Checkstyle execution because property checkstyle.skip is set.");
+            return true;
+        }
+
+        if (!skipExec
+                && "pom".equalsIgnoreCase(project.getPackaging())
+                && project.getModules().isEmpty()
+                && !hasFilesToProcess()) {
+            getLog().debug("No files to process. Skipping Checkstyle execution.");
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Tells whether <code>skipExec</code> is set.
+     */
+    protected final boolean isSkipExec() {
+        return skipExec;
+    }
+
+    /**
+     * Returns the Checkstyle configuration location, writing the inline <code>checkstyleRules</code> to a file first
+     * if they are used.
+     */
+    protected final String getEffectiveConfigLocation() throws MojoExecutionException {
+        String effectiveConfigLocation = configLocation;
+        if (checkstyleRules != null) {
+            if (!DEFAULT_CONFIG_LOCATION.equals(configLocation)) {
+                throw new MojoExecutionException(
+                        "If you use inline configuration for rules, don't specify " + "a configLocation");
+            }
+            if (checkstyleRules.getChildCount() > 1) {
+                throw new MojoExecutionException("Currently only one root module is supported");
+            }
+
+            PlexusConfiguration checkerModule = checkstyleRules.getChild(0);
+
+            try {
+                FileUtils.forceMkdir(rulesFiles.getParentFile());
+                FileUtils.fileWrite(rulesFiles, checkstyleRulesHeader + checkerModule.toString());
+            } catch (final IOException e) {
+                throw new MojoExecutionException(e.getMessage(), e);
+            }
+            effectiveConfigLocation = rulesFiles.getAbsolutePath();
+        }
+        return effectiveConfigLocation;
+    }
+
+    /**
+     * Creates the request with everything the goals have in common: the files to process, the configuration and the
+     * existing suppressions. The caller adds the listeners and the other options of its own.
+     */
+    protected final CheckstyleExecutorRequest createRequest(String effectiveConfigLocation) {
+        return new CheckstyleExecutorRequest()
+                .setExcludes(excludes)
+                .setIncludes(includes)
+                .setResourceIncludes(resourceIncludes)
+                .setResourceExcludes(resourceExcludes)
+                .setIncludeResources(includeResources)
+                .setIncludeTestResources(includeTestResources)
+                .setIncludeTestSourceDirectory(includeTestSourceDirectory)
+                .setProject(project)
+                .setSourceDirectories(getSourceDirectories())
+                .setResources(resources)
+                .setTestResources(testResources)
+                .setSuppressionsLocation(suppressionsLocation)
+                .setTestSourceDirectories(getTestSourceDirectories())
+                .setConfigLocation(effectiveConfigLocation)
+                .setConfigurationArtifacts(collectArtifacts("config"))
+                .setPropertyExpansion(propertyExpansion)
+                .setHeaderLocation(headerLocation)
+                .setLicenseArtifacts(collectArtifacts("license"))
+                .setCacheFile(cacheFile)
+                .setSuppressionsFileExpression(suppressionsFileExpression)
+                .setEncoding(inputEncoding)
+                .setPropertiesLocation(propertiesLocation)
+                .setOmitIgnoredModules(omitIgnoredModules);
+    }
+
     private void checkDeprecatedParameterUsage(Object parameter, String name, String replacement)
             throws MojoFailureException {
         if (parameter != null) {
@@ -644,7 +732,10 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             if (eventType != XmlPullParser.START_TAG) {
                 continue;
             } else if ("file".equals(xpp.getName())) {
-                file = PathTool.getRelativeFilePath(basedir, xpp.getAttributeValue("", "name"));
+                String name = xpp.getAttributeValue("", "name");
+                file = printAbsolutePaths
+                        ? new File(name).getAbsolutePath()
+                        : PathTool.getRelativeFilePath(basedir, name);
                 continue;
             } else if (!"error".equals(xpp.getName())) {
                 continue;
@@ -678,7 +769,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         int countedViolations = 0;
 
         for (Violation violation : violations) {
-            if (!isViolation(violation.getSeverity())) {
+            if (!reachesViolationSeverity(violation.getSeverity())) {
                 continue;
             }
 
@@ -691,11 +782,90 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         }
 
         if (ignored > 0) {
-            getLog().info("Ignored " + ignored + " error" + ((ignored > 1L) ? "s" : "") + ", " + countedViolations
-                    + " violation" + ((countedViolations > 1) ? "s" : "") + " remaining.");
+            getLog().info("Ignored " + ignored + " error" + (ignored > 1L ? "s" : "") + ", " + countedViolations
+                    + " violation" + (countedViolations > 1 ? "s" : "") + " remaining.");
         }
 
         return countedViolations;
+    }
+
+    /**
+     * Counts the violations per severity level, for the severity levels that reach {@link #violationSeverity}.
+     * Violations below the violation severity level or ignored by {@link #violationIgnore} are not counted.
+     *
+     * @param violations the violations reported by Checkstyle
+     * @return the number of violations of the severity levels that reach the violation severity level, in the order
+     *         error, warning, info
+     */
+    private Map<String, Integer> countBySeverity(List<Violation> violations) {
+        List<RuleUtil.Matcher> ignores =
+                violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
+
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String severity : new String[] {"error", "warning", "info"}) {
+            if (reachesViolationSeverity(severity)) {
+                counts.put(severity, 0);
+            }
+        }
+        for (Violation violation : violations) {
+            if (counts.containsKey(violation.getSeverity()) && !ignore(ignores, violation.getSource())) {
+                counts.merge(violation.getSeverity(), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /**
+     * Counts the violations below the violation severity level. Violations ignored by {@link #violationIgnore} are not
+     * counted.
+     *
+     * @param violations the violations reported by Checkstyle
+     * @return the number of violations below the violation severity level that are not ignored
+     */
+    private long countBelowViolationSeverity(List<Violation> violations) {
+        List<RuleUtil.Matcher> ignores =
+                violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
+
+        return violations.stream()
+                .filter(violation -> !reachesViolationSeverity(violation.getSeverity()))
+                .filter(violation -> !ignore(ignores, violation.getSource()))
+                .count();
+    }
+
+    /**
+     * Builds the message with the number of violations. If there are any, it is followed by the number of violations
+     * per severity level that reaches {@link #violationSeverity}. If there are violations below
+     * the violation severity level that are not ignored by {@link #violationIgnore}, the message says how many.
+     *
+     * @param violationCount the number of violations that reach the violation severity level and are not ignored
+     * @param countsBySeverity the number of counted violations per severity level
+     * @param belowViolationSeverity the number of violations below the violation severity level that are not ignored
+     * @return the message
+     */
+    private String violationCountMessage(
+            long violationCount, Map<String, Integer> countsBySeverity, long belowViolationSeverity) {
+        StringBuilder msg = new StringBuilder("You have ")
+                .append(violationCount)
+                .append(" Checkstyle violation")
+                .append(violationCount == 1 ? "" : "s");
+        if (violationCount > 0) {
+            msg.append(" (");
+            String separator = "";
+            for (Map.Entry<String, Integer> count : countsBySeverity.entrySet()) {
+                msg.append(separator).append(count.getKey()).append(": ").append(count.getValue());
+                separator = ", ";
+            }
+            msg.append(")");
+        }
+        msg.append(".");
+        if (belowViolationSeverity > 0) {
+            msg.append(" In addition, there ")
+                    .append(belowViolationSeverity == 1 ? "is " : "are ")
+                    .append(belowViolationSeverity)
+                    .append(belowViolationSeverity == 1 ? " violation" : " violations")
+                    .append(" below the violation severity level.");
+        }
+        return msg.toString();
     }
 
     private void printViolations(List<Violation> violations) {
@@ -707,7 +877,7 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
 
         violations.stream()
-                .filter(violation -> isViolation(violation.getSeverity())
+                .filter(violation -> reachesViolationSeverity(violation.getSeverity())
                         || (logWarnings && "warning".equals(violation.getSeverity())))
                 .filter(violation -> !ignore(ignores, violation.getSource()))
                 .forEach(violation -> {
@@ -715,12 +885,60 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                             "%s:[%s%s] (%s) %s: %s",
                             violation.getFile(),
                             violation.getLine(),
-                            (Violation.NO_COLUMN.equals(violation.getColumn())) ? "" : (',' + violation.getColumn()),
+                            Violation.NO_COLUMN.equals(violation.getColumn()) ? "" : (',' + violation.getColumn()),
                             violation.getCategory(),
                             violation.getRuleName(),
                             violation.getMessage());
                     log(violation.getSeverity(), message);
                 });
+    }
+
+    /**
+     * Reports each counted violation to the IDE through the {@link BuildContext}, so that it shows as a marker on its
+     * file and line. The default build context only logs the message, which the console output already contains, so
+     * nothing is reported to it.
+     */
+    private void reportViolationsToBuildContext(List<Violation> violations) {
+        if (DefaultBuildContext.class.equals(buildContext.getClass())) {
+            return;
+        }
+
+        List<RuleUtil.Matcher> ignores =
+                violationIgnore == null ? Collections.emptyList() : RuleUtil.parseMatchers(violationIgnore.split(","));
+
+        Set<File> cleared = new HashSet<>();
+        for (Violation violation : violations) {
+            if (!reachesViolationSeverity(violation.getSeverity()) || ignore(ignores, violation.getSource())) {
+                continue;
+            }
+
+            File file = new File(violation.getFile());
+            if (!file.isAbsolute()) {
+                file = new File(project.getBasedir(), violation.getFile());
+            }
+            if (cleared.add(file)) {
+                buildContext.removeMessages(file);
+            }
+
+            buildContext.addMessage(
+                    file,
+                    toInt(violation.getLine()),
+                    toInt(violation.getColumn()),
+                    violation.getRuleName() + ": " + violation.getMessage(),
+                    "error".equals(violation.getSeverity())
+                            ? BuildContext.SEVERITY_ERROR
+                            : BuildContext.SEVERITY_WARNING,
+                    null);
+        }
+    }
+
+    /** Returns the number, or 0 (unknown to the {@link BuildContext}) if there is none, like for no column. */
+    private static int toInt(String number) {
+        try {
+            return Math.max(Integer.parseInt(number), 0);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private void log(String severity, String message) {
@@ -734,12 +952,14 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     }
 
     /**
-     * Checks if the given severity is considered a violation.
+     * Checks if the given severity is at least as severe as the configured {@link #violationSeverity},
+     * i.e. whether an entry with this severity is counted and reported as a violation.
      *
-     * @param severity the severity to check
-     * @return <code>true</code> if the given severity is a violation, otherwise <code>false</code>
+     * @param severity the severity of a Checkstyle result entry
+     * @return {@code true} if the severity reaches the configured violation severity, otherwise
+     *         {@code false}
      */
-    private boolean isViolation(String severity) {
+    private boolean reachesViolationSeverity(String severity) {
         if ("error".equals(severity)) {
             return "error".equals(violationSeverity)
                     || "warning".equals(violationSeverity)
@@ -889,6 +1109,64 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
             testSourceDirs.add(FileUtils.resolveFile(project.getBasedir(), testSourceDir));
         }
         return testSourceDirs;
+    }
+
+    private boolean hasFilesToProcess() throws MojoExecutionException {
+        try {
+            if (hasFiles(getSourceDirectories())) {
+                return true;
+            }
+            if (includeTestSourceDirectory && hasFiles(getTestSourceDirectories())) {
+                return true;
+            }
+            return (includeResources && hasResourceFiles(resources))
+                    || (includeTestResources && hasResourceFiles(testResources));
+        } catch (IOException e) {
+            getLog().debug("Failed to determine whether files are available to process", e);
+            return true;
+        }
+    }
+
+    private boolean hasFiles(Collection<File> directories) throws IOException {
+        for (File directory : directories) {
+            if (directory.isDirectory()
+                    && !FileUtils.getFiles(directory, includes, excludes).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasResourceFiles(List<Resource> resourceList) throws IOException {
+        if (resourceList == null) {
+            return false;
+        }
+        for (Resource resource : resourceList) {
+            if (resource.getDirectory() != null) {
+                File directory = new File(resource.getDirectory());
+                if (directory.isDirectory()) {
+                    String includes = resourceIncludes;
+                    String excludes = resourceExcludes;
+                    // Match DefaultCheckstyleExecutor's project-root resource filtering (MCHECKSTYLE-214).
+                    if (directory.equals(project.getBasedir())) {
+                        String additionalIncludes =
+                                StringUtils.join(resource.getIncludes().iterator(), ",");
+                        includes = includes == null || includes.isEmpty()
+                                ? additionalIncludes
+                                : includes + "," + additionalIncludes;
+                        String additionalExcludes =
+                                StringUtils.join(resource.getExcludes().iterator(), ",");
+                        excludes = excludes == null || excludes.isEmpty()
+                                ? additionalExcludes
+                                : excludes + "," + additionalExcludes;
+                    }
+                    if (!FileUtils.getFiles(directory, includes, excludes).isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private List<String> filterBuildTarget(List<String> sourceDirectories) {

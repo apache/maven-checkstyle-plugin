@@ -25,9 +25,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import com.puppycrawl.tools.checkstyle.ModuleFactory;
+import com.puppycrawl.tools.checkstyle.PackageNamesLoader;
+import com.puppycrawl.tools.checkstyle.PackageObjectFactory;
+import com.puppycrawl.tools.checkstyle.TreeWalkerFilter;
 import com.puppycrawl.tools.checkstyle.api.AuditEvent;
+import com.puppycrawl.tools.checkstyle.api.BeforeExecutionFileFilter;
 import com.puppycrawl.tools.checkstyle.api.CheckstyleException;
 import com.puppycrawl.tools.checkstyle.api.Configuration;
+import com.puppycrawl.tools.checkstyle.api.Filter;
 import com.puppycrawl.tools.checkstyle.api.SeverityLevel;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.maven.doxia.sink.Sink;
@@ -42,7 +48,6 @@ import org.codehaus.plexus.i18n.I18N;
  * Generate a report based on CheckstyleResults.
  */
 public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
-    private static final int NO_TEXT = 0;
     private static final int TEXT_SIMPLE = 1;
     private static final int TEXT_TITLE = 2;
     private static final int TEXT_ABBREV = 3;
@@ -57,9 +62,13 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
 
     private final boolean enableRulesSummary;
 
+    private final boolean showRulesWithoutViolation;
+
     private final boolean enableSeveritySummary;
 
     private final boolean enableFilesSummary;
+
+    private final boolean hideEmptySections;
 
     private final SiteTool siteTool;
 
@@ -75,6 +84,9 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
 
     private final CheckstyleResults results;
 
+    /** Resolves configured module names to classes, created when first needed. */
+    private ModuleFactory moduleFactory;
+
     public CheckstyleReportRenderer(
             Sink sink,
             I18N i18n,
@@ -86,8 +98,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             String xrefTestLocation,
             List<File> testSourceDirectories,
             boolean enableRulesSummary,
+            boolean showRulesWithoutViolation,
             boolean enableSeveritySummary,
             boolean enableFilesSummary,
+            boolean hideEmptySections,
             CheckstyleResults results) {
         super(sink);
         this.i18n = i18n;
@@ -99,8 +113,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         this.xrefTestLocation = xrefTestLocation;
         this.testSourceDirectories = testSourceDirectories;
         this.enableRulesSummary = enableRulesSummary;
+        this.showRulesWithoutViolation = showRulesWithoutViolation;
         this.enableSeveritySummary = enableSeveritySummary;
         this.enableFilesSummary = enableFilesSummary;
+        this.hideEmptySections = hideEmptySections;
         this.results = results;
         this.checkstyleConfig = results.getConfiguration();
     }
@@ -192,6 +208,13 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             return;
         }
 
+        // Top level should be the checker.
+        boolean isChecker = "checker".equalsIgnoreCase(checkstyleConfig.getName());
+        List<ConfReference> refs = isChecker ? sortConfiguration(results) : Collections.emptyList();
+        if (hideEmptySections && isChecker && refs.isEmpty()) {
+            return;
+        }
+
         startSection(getI18nString("rules"));
 
         startTable();
@@ -203,10 +226,9 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             getI18nString("column.severity")
         });
 
-        // Top level should be the checker.
-        if ("checker".equalsIgnoreCase(checkstyleConfig.getName())) {
+        if (isChecker) {
             String category = null;
-            for (ConfReference ref : sortConfiguration(results)) {
+            for (ConfReference ref : refs) {
                 renderRuleRow(ref, results, category);
 
                 category = ref.category;
@@ -245,8 +267,8 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         // column 2: Rule name + configured attributes
         sink.tableCell();
         if (!"extension".equals(category)) {
-            sink.link(
-                    "https://checkstyle.org/checks/" + category + "/" + ruleName.toLowerCase(Locale.ENGLISH) + ".html");
+            sink.link("https://checkstyle.org/checks/" + category + "/"
+                    + RuleUtil.getName(ruleName).toLowerCase(Locale.ENGLISH) + ".html");
             sink.text(ruleName);
             sink.link_();
         } else {
@@ -314,7 +336,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         // Grab the severity from the rule configuration, this time use error as default value
         // Also pass along all parent configurations, so that we can try to find the severity there
         String severity = getConfigProperty(checkerConfig, parentConfiguration, "severity", "error");
-        iconSeverity(severity, TEXT_SIMPLE);
+        severityText(severity, TEXT_SIMPLE);
         sink.tableCell_();
 
         sink.tableRow_();
@@ -373,15 +395,15 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         sink.tableHeaderCell_();
 
         sink.tableHeaderCell();
-        iconSeverity("info", TEXT_TITLE);
+        severityText("info", TEXT_TITLE);
         sink.tableHeaderCell_();
 
         sink.tableHeaderCell();
-        iconSeverity("warning", TEXT_TITLE);
+        severityText("warning", TEXT_TITLE);
         sink.tableHeaderCell_();
 
         sink.tableHeaderCell();
-        iconSeverity("error", TEXT_TITLE);
+        severityText("error", TEXT_TITLE);
         sink.tableHeaderCell_();
         sink.tableRow_();
 
@@ -402,6 +424,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             return;
         }
 
+        if (hideEmptySections && !hasViolations()) {
+            return;
+        }
+
         startSection(getI18nString("files"));
 
         startTable();
@@ -411,19 +437,19 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         sink.text(getI18nString("file"));
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        iconSeverity("info", TEXT_ABBREV);
+        severityText("info", TEXT_ABBREV);
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        iconSeverity("warning", TEXT_ABBREV);
+        severityText("warning", TEXT_ABBREV);
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        iconSeverity("error", TEXT_ABBREV);
+        severityText("error", TEXT_ABBREV);
         sink.tableHeaderCell_();
         sink.tableRow_();
 
         // Sort the files before writing them to the report
         List<String> fileList = new ArrayList<>(results.getFiles().keySet());
-        Collections.sort(fileList);
+        fileList.sort(null);
 
         for (String filename : fileList) {
             List<AuditEvent> violations = results.getFileViolations(filename);
@@ -461,11 +487,15 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     }
 
     private void renderDetailsSection() {
+        if (hideEmptySections && !hasViolations()) {
+            return;
+        }
+
         startSection(getI18nString("details"));
 
         // Sort the files before writing their details to the report
         List<String> fileList = new ArrayList<>(results.getFiles().keySet());
-        Collections.sort(fileList);
+        fileList.sort(null);
 
         for (String file : fileList) {
             List<AuditEvent> violations = results.getFileViolations(file);
@@ -497,6 +527,18 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         endSection();
     }
 
+    /**
+     * @return <code>true</code> if at least one file has a violation
+     */
+    private boolean hasViolations() {
+        for (String filename : results.getFiles().keySet()) {
+            if (!results.getFileViolations(filename).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void renderFileEvents(List<AuditEvent> eventList, String filename) {
         for (AuditEvent event : eventList) {
             SeverityLevel level = event.getSeverityLevel();
@@ -504,7 +546,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             sink.tableRow();
 
             sink.tableCell();
-            iconSeverity(level.getName(), TEXT_SIMPLE);
+            severityText(level.getName(), TEXT_SIMPLE);
             sink.tableCell_();
 
             sink.tableCell();
@@ -566,30 +608,24 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     }
 
     /**
-     * Render an icon of given level with associated text.
+     * Render the name of the given severity level as text, without the site skin's severity images.
      *
      * @param level one of <code>INFO</code>, <code>WARNING</code> or <code>ERROR</code> constants
-     * @param textType one of <code>NO_TEXT</code>, <code>TEXT_SIMPLE</code>, <code>TEXT_TITLE</code> or
-     * <code>TEXT_ABBREV</code> constants
+     * @param textType one of <code>TEXT_SIMPLE</code>, <code>TEXT_TITLE</code> or <code>TEXT_ABBREV</code> constants
      */
-    private void iconSeverity(String level, int textType) {
-        sink.figureGraphics("images/icon_" + level + "_sml.gif");
-
-        if (textType > NO_TEXT) {
-            sink.nonBreakingSpace();
-            String suffix;
-            switch (textType) {
-                case TEXT_TITLE:
-                    suffix = "s";
-                    break;
-                case TEXT_ABBREV:
-                    suffix = "s.abbrev";
-                    break;
-                default:
-                    suffix = "";
-            }
-            sink.text(getI18nString(level + suffix));
+    private void severityText(String level, int textType) {
+        String suffix;
+        switch (textType) {
+            case TEXT_TITLE:
+                suffix = "s";
+                break;
+            case TEXT_ABBREV:
+                suffix = "s.abbrev";
+                break;
+            default:
+                suffix = "";
         }
+        sink.text(getI18nString(level + suffix));
     }
 
     /**
@@ -600,7 +636,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     private String getCheckstyleVersion() {
         Package checkstyleApiPackage = Configuration.class.getPackage();
 
-        return (checkstyleApiPackage == null) ? null : checkstyleApiPackage.getImplementationVersion();
+        return checkstyleApiPackage == null ? null : checkstyleApiPackage.getImplementationVersion();
     }
 
     private List<ConfReference> sortConfiguration(CheckstyleResults results) {
@@ -608,7 +644,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
 
         sortConfiguration(result, checkstyleConfig, null, results);
 
-        Collections.sort(result);
+        result.sort(null);
 
         return result;
     }
@@ -630,27 +666,82 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
                 // it breaks our rule aggregate section entirely.  The counts are off but this is
                 // not appropriate fix location per MCHECKSTYLE-365.
                 String configSeverity = getConfigProperty(childConfig, null, "severity", null);
+                // the configured name may be a fully qualified class name or end with "Check", the rule name of an
+                // event never does: compare both the same way
+                String ruleNameToMatch = RuleUtil.getName(ruleName);
 
                 // count rule violations
                 long violations = 0;
                 AuditEvent lastMatchedEvent = null;
                 for (List<AuditEvent> errors : results.getFiles().values()) {
                     for (AuditEvent event : errors) {
-                        if (matchRule(event, ruleName, fixedmessage, configSeverity)) {
+                        if (matchRule(event, ruleNameToMatch, fixedmessage, configSeverity)) {
                             lastMatchedEvent = event;
                             violations++;
                         }
                     }
                 }
 
-                if (violations > 0) // forget rules without violations
-                {
+                if (violations > 0) {
+                    // Rule with violations: the source name of a violation is the fully qualified class name of
+                    // the check, which gives the category.
                     String category = RuleUtil.getCategory(lastMatchedEvent);
 
                     result.add(new ConfReference(category, childConfig, parent, violations, result.size()));
+                } else if (showRulesWithoutViolation) {
+                    // Rule without violations, listed on request: there is no violation to take the category from,
+                    // and the configured name may be a short name like "LineLength". Resolve the configured name
+                    // to the class of the module, as Checkstyle does, to get the fully qualified class name.
+                    Class<?> moduleClass = getModuleClass(ruleName);
+
+                    // Filters, like SuppressWarningsFilter, are configured like rules, but they are no rules and
+                    // never cause violations: leave them out. A module which cannot be resolved is listed anyway.
+                    if (moduleClass == null || !isFilter(moduleClass)) {
+                        // Take the category from the class name. If the module cannot be resolved, take it from the
+                        // configured name: a fully qualified class name still gives the right category, a short
+                        // name gives "extension".
+                        String category = RuleUtil.getCategory(moduleClass == null ? ruleName : moduleClass.getName());
+
+                        result.add(new ConfReference(category, childConfig, parent, 0, result.size()));
+                    }
                 }
+                // else: rule without violations, not listed by default (see showRulesWithoutViolation)
             }
         }
+    }
+
+    /**
+     * Resolve a configured module name, which may be a short name like <code>LineLength</code> or a fully qualified
+     * class name, to the class of the module the way Checkstyle does.
+     *
+     * @param moduleName the configured module name
+     * @return the class of the module, or <code>null</code> if it cannot be resolved
+     */
+    private Class<?> getModuleClass(String moduleName) {
+        try {
+            if (moduleFactory == null) {
+                ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+                if (classLoader == null) {
+                    classLoader = PackageNamesLoader.class.getClassLoader();
+                }
+                moduleFactory = new PackageObjectFactory(PackageNamesLoader.getPackageNames(classLoader), classLoader);
+            }
+            return moduleFactory.createModule(moduleName).getClass();
+        } catch (CheckstyleException | RuntimeException | LinkageError e) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether a module is a filter: filters are configured like rules, but are no rules and never cause violations.
+     *
+     * @param moduleClass the class of the module
+     * @return <code>true</code> if the module is a filter
+     */
+    private static boolean isFilter(Class<?> moduleClass) {
+        return Filter.class.isAssignableFrom(moduleClass)
+                || TreeWalkerFilter.class.isAssignableFrom(moduleClass)
+                || BeforeExecutionFileFilter.class.isAssignableFrom(moduleClass);
     }
 
     private static class ConfReference implements Comparable<ConfReference> {
@@ -679,7 +770,7 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             if (compare == 0) {
                 compare = configuration.getName().compareTo(o.configuration.getName());
             }
-            return (compare == 0) ? (o.count - count) : compare;
+            return compare == 0 ? (o.count - count) : compare;
         }
     }
 

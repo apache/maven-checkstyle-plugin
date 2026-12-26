@@ -1,5 +1,5 @@
 ---
-title: Using a Suppressions Filter
+title: Suppressions Filter
 author: 
   - 2006-07-21
 ---
@@ -23,9 +23,13 @@ specific language governing permissions and limitations
 under the License.
 -->
 
-# Using a Suppressions Filter
+<a id="Using_a_Suppressions_Filter"></a>
 
-Checkstyle allows the definition of a list of files and their line ranges that should be suppressed from reporting any violations (known as a [suppressions filter](https://checkstyle.org/config.html#Filters) ).
+# Suppressions Filter
+
+Checkstyle lets you define a list of files and their line ranges.
+Checkstyle does not report violations in these ranges.
+This list is called a [suppressions filter](https://checkstyle.org/filters/suppressionfilter.html).
 
 Example: `checkstyle-suppressions.xml`
 
@@ -33,8 +37,8 @@ Example: `checkstyle-suppressions.xml`
 <?xml version="1.0"?>
 
 <!DOCTYPE suppressions PUBLIC
-     "-//Checkstyle//DTD SuppressionFilter Configuration 1.0//EN"
-     "https://checkstyle.org/dtds/suppressions_1_0.dtd">
+     "-//Checkstyle//DTD SuppressionFilter Configuration 1.2//EN"
+     "https://checkstyle.org/dtds/suppressions_1_2.dtd">
 
 <suppressions>
   <suppress checks="JavadocStyleCheck"
@@ -46,7 +50,7 @@ Example: `checkstyle-suppressions.xml`
 </suppressions>
 ```
 
-Example: `pom.xml` - Specifies the suppressions filter that Checkstyle should use.
+Example: `pom.xml` - This configuration specifies the suppressions filter for Checkstyle.
 
 ```xml
 <project>
@@ -60,7 +64,6 @@ Example: `pom.xml` - Specifies the suppressions filter that Checkstyle should us
         <configuration>
           <configLocation>checkstyle.xml</configLocation>
           <suppressionsLocation>checkstyle-suppressions.xml</suppressionsLocation>
-          <suppressionsFileExpression>checkstyle.suppressions.file</suppressionsFileExpression>
         </configuration>
       </plugin>
     </plugins>
@@ -68,3 +71,65 @@ Example: `pom.xml` - Specifies the suppressions filter that Checkstyle should us
   ...
 </project>
 ```
+
+The plugin applies the suppressions file itself, so `checkstyle.xml` needs no `SuppressionFilter` module.
+The plugin also passes the path of the file to Checkstyle in the `checkstyle.suppressions.file` property.
+If your Checkstyle configuration refers to the file under another property name, set that name with the `suppressionsFileExpression` parameter.
+
+<a id="Generating_XPath_Suppressions"></a>
+
+## Adopt a ruleset on existing code
+
+To adopt a ruleset on code that already breaks it, generate suppressions for the current violations.
+New violations are then reported, and you can remove the suppressions as you fix the code.
+The `generate-suppressions` goal does what `--generate-xpath-suppression` does in the Checkstyle command line.
+It uses the same configuration and files as `check`, writes an XPath suppressions file, and never fails the build because of violations:
+
+```
+mvn checkstyle:generate-suppressions
+```
+
+The goal writes `target/checkstyle-xpath-suppressions.xml` by default.
+Set `xpathSuppressionsFile` or `-Dcheckstyle.xpath.suppressions.file` to write it elsewhere.
+An existing file is overwritten.
+If there are no violations, the file is empty.
+Checkstyle does not report the violations that `suppressionsLocation` already suppresses, so they are not in the generated file either.
+
+Example: `checkstyle-xpath-suppressions.xml`
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suppressions PUBLIC
+    "-//Checkstyle//DTD SuppressionXpathFilter Experimental Configuration 1.2//EN"
+    "https://checkstyle.org/dtds/suppressions_1_2_xpath_experimental.dtd">
+<suppressions>
+<suppress-xpath
+       files="MyClass.java"
+       checks="EmptyStatementCheck"
+       query="/COMPILATION_UNIT/CLASS_DEF[./IDENT[@text='MyClass']]/OBJBLOCK/METHOD_DEF[./IDENT[@text='run']]/SLIST/EMPTY_STAT"/>
+</suppressions>
+```
+
+Review the file, and move it to a directory in your sources, for example `src/config`.
+The `suppressionsLocation` parameter does not apply XPath suppressions.
+Add the [`SuppressionXpathFilter`](https://checkstyle.org/filters/suppressionxpathfilter.html) module to the `TreeWalker` in your Checkstyle configuration instead, and pass the path of the file in a property with `propertyExpansion`:
+
+```xml
+<module name="Checker">
+  <module name="TreeWalker">
+    ...
+    <module name="SuppressionXpathFilter">
+      <property name="file" value="${esc.dollar}{xpath.suppressions.file}"/>
+    </module>
+  </module>
+</module>
+```
+
+```xml
+<configuration>
+  <configLocation>checkstyle.xml</configLocation>
+  <propertyExpansion>xpath.suppressions.file=${esc.dollar}{basedir}/src/config/checkstyle-xpath-suppressions.xml</propertyExpansion>
+</configuration>
+```
+
+The goal needs a `TreeWalker` module in the configuration, and logs a warning and writes an empty file without one.
