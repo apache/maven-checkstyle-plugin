@@ -403,7 +403,8 @@ under the License.
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-enforcer-plugin</artifactId>
             <!-- Temporary fixed version to enable Maven 3.10.3.
-            TODO: Remove when upgrading to a new parent with enforcer 3.7.0 in it -->
+            TODO: Remove when upgrading to a new parent with enforcer 3.7.0 in it
+            See https://github.com/apache/maven-checkstyle-plugin/issues/799 -->
             <version>3.7.0</version>
             <executions>
               <execution>

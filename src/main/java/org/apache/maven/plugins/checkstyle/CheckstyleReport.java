@@ -112,6 +112,7 @@ public class CheckstyleReport extends AbstractCheckstyleReport {
         }
 
         // TODO: would be good to scan the files here
+        // See https://github.com/apache/maven-checkstyle-plugin/issues/803
         for (File sourceDirectory : getSourceDirectories()) {
             if (sourceDirectory.exists()) {
                 return true;
