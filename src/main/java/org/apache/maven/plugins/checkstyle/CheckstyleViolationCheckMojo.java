@@ -44,10 +44,6 @@ import com.puppycrawl.tools.checkstyle.XMLLogger;
 import com.puppycrawl.tools.checkstyle.api.AuditListener;
 import com.puppycrawl.tools.checkstyle.api.AutomaticBean.OutputStreamOptions;
 import com.puppycrawl.tools.checkstyle.api.CheckstyleException;
-import org.apache.maven.artifact.Artifact;
-import org.apache.maven.model.Dependency;
-import org.apache.maven.model.Plugin;
-import org.apache.maven.model.PluginManagement;
 import org.apache.maven.model.Resource;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -695,10 +691,9 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
                 .setSuppressionsLocation(suppressionsLocation)
                 .setTestSourceDirectories(getTestSourceDirectories())
                 .setConfigLocation(effectiveConfigLocation)
-                .setConfigurationArtifacts(collectArtifacts("config"))
                 .setPropertyExpansion(propertyExpansion)
                 .setHeaderLocation(headerLocation)
-                .setLicenseArtifacts(collectArtifacts("license"))
+                .setLicenseArtifacts(PluginDependencies.collectArtifacts(project, plugin))
                 .setCacheFile(cacheFile)
                 .setSuppressionsFileExpression(suppressionsFileExpression)
                 .setEncoding(inputEncoding)
@@ -1051,35 +1046,6 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
         }
 
         return listener;
-    }
-
-    private List<Artifact> collectArtifacts(String hint) {
-        List<Artifact> artifacts = new ArrayList<>();
-
-        PluginManagement pluginManagement = project.getBuild().getPluginManagement();
-        if (pluginManagement != null) {
-            artifacts.addAll(getCheckstylePluginDependenciesAsArtifacts(pluginManagement.getPluginsAsMap(), hint));
-        }
-
-        artifacts.addAll(
-                getCheckstylePluginDependenciesAsArtifacts(project.getBuild().getPluginsAsMap(), hint));
-
-        return artifacts;
-    }
-
-    private List<Artifact> getCheckstylePluginDependenciesAsArtifacts(Map<String, Plugin> plugins, String hint) {
-        List<Artifact> artifacts = new ArrayList<>();
-
-        Plugin checkstylePlugin = plugins.get(plugin.getGroupId() + ":" + plugin.getArtifactId());
-        if (checkstylePlugin != null) {
-            for (Dependency dep : checkstylePlugin.getDependencies()) {
-                // @todo if we can filter on hints, it should be done here...
-                // See https://github.com/apache/maven-checkstyle-plugin/issues/801
-                String depKey = dep.getGroupId() + ":" + dep.getArtifactId();
-                artifacts.add(plugin.getArtifactMap().get(depKey));
-            }
-        }
-        return artifacts;
     }
 
     private List<File> getSourceDirectories() {
