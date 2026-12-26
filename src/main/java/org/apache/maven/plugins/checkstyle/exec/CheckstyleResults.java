@@ -29,8 +29,6 @@ import com.puppycrawl.tools.checkstyle.api.SeverityLevel;
 
 /**
  * Object holding the references to the CheckstyleResults.
- * TODO: provide fallback to disk based storage if too many results.
- * See https://github.com/apache/maven-checkstyle-plugin/issues/805
  *
  * @author <a href="mailto:joakim@erdfelt.net">Joakim Erdfelt</a>
  */
