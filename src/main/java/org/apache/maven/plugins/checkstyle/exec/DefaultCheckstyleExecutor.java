@@ -247,7 +247,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                         .append(" or higher");
             }
             message.append(" reported by Checkstyle");
-            String version = getCheckstyleVersion();
+            String version = CheckstyleVersion.get();
             if (version != null) {
                 message.append(" ");
                 message.append(version);
@@ -521,19 +521,6 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
             }
         }
         return false;
-    }
-
-    /**
-     * Get the effective Checkstyle version at runtime.
-     *
-     * @return the MANIFEST implementation version of Checkstyle API package (can be <code>null</code>)
-     * @todo Copied from CheckstyleReportGenerator - move to a utility class
-     *       See https://github.com/apache/maven-checkstyle-plugin/issues/804
-     */
-    private String getCheckstyleVersion() {
-        Package checkstyleApiPackage = Configuration.class.getPackage();
-
-        return checkstyleApiPackage == null ? null : checkstyleApiPackage.getImplementationVersion();
     }
 
     Properties getOverridingProperties(CheckstyleExecutorRequest request) throws CheckstyleExecutorException {
