@@ -876,13 +876,11 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         final MavenProject project = request.getProject();
         resourceManager.setOutputDirectory(new File(project.getBuild().getDirectory()));
 
-        // Recurse up the parent hierarchy and add project directories to the search roots
+        // MCHECKSTYLE-131: A module inherits a relative location like "checkstyle.xml" from its parent as plain text,
+        // without the information which POM declares it. The file is next to the declaring POM, not in the module, so
+        // search the directories of all parent projects, too. The loop ends at a parent without a local POM file.
         MavenProject parent = project;
         while (parent != null && parent.getFile() != null) {
-            // MCHECKSTYLE-131 ( olamy ) I don't like this hack.
-            // (dkulp) Me either.   It really pollutes the location stuff
-            // by allowing searches of stuff outside the current module.
-            // See https://github.com/apache/maven-checkstyle-plugin/issues/806
             File dir = parent.getFile().getParentFile();
             resourceManager.addSearchPath(FileResourceLoader.ID, dir.getAbsolutePath());
             parent = parent.getParent();

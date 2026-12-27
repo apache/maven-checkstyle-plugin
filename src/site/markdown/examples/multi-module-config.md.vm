@@ -27,6 +27,7 @@ under the License.
 
 To share one Checkstyle configuration across the modules of a large project, put it in a JAR and add that JAR as a plugin dependency.
 For a small set of rules, you can instead [inline](./inline-checker-config.html) the configuration in the parent POM.
+If you do not want an extra subproject, you can also [reference a file in the root project](#root-project-file).
 
 This example uses a sample project called _whizbang_.
 The project has the structure below:
@@ -153,3 +154,47 @@ mvn site
 ```
 
 Every subproject now uses the same Checkstyle setup and configuration.
+
+<a id="root-project-file"></a>
+
+Reference a file in the root project
+------------------------------------
+
+You can also keep the configuration file in the parent project, without a separate subproject:
+
+```text
+whizbang
+|-- pom.xml
+|-- checkstyle.xml
+|-- core
+|   `-- pom.xml
+`-- gui
+    `-- pom.xml
+```
+
+With `<configLocation>checkstyle.xml</configLocation>` in the parent POM, the modules find the file.
+The plugin searches the directory of the module and the directories of all its parent projects that are part of the local source tree.
+A file that is missing in a module can therefore be taken from a parent project without a message.
+
+To avoid the search, specify the location explicitly:
+
+- With Maven 4, use the root directory of the project:
+
+  ```xml
+  <configLocation>#[[${project.rootDirectory}]]#/checkstyle.xml</configLocation>
+  ```
+
+  Mark the root directory with a `.mvn` directory or with the attribute `root="true"` in the root POM.
+
+- With Maven 3, use the directory that contains the `.mvn` directory:
+
+  ```xml
+  <configLocation>#[[${maven.multiModuleProjectDirectory}]]#/checkstyle.xml</configLocation>
+  ```
+
+  This is an internal property of Maven, which the `mvn` script sets. It can be missing in an IDE.
+
+Do not use `#[[${project.basedir}]]#` in the parent POM for this purpose.
+Maven evaluates it for each module, so it points to the directory of the module.
+
+The same applies to `suppressionsLocation`, `headerLocation` and `propertiesLocation`.

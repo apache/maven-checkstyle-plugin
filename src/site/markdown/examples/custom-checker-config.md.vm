@@ -53,7 +53,7 @@ Use the `configLocation` parameter to reference a custom Checkstyle Checker conf
 
 With this example, the plugin looks for `checkstyle.xml` in these places:
 
-- as a file, relative to the project directory or to the directory of a parent project;
+- as a file, relative to the project directory or to the directory of a parent project (see [how to reference a file in the root project](./multi-module-config.html#root-project-file));
 - as a URL;
 - as a resource on the plugin classpath, for example in a JAR that you add as a plugin dependency, as the [multimodule example](./multi-module-config.html) shows.
 
