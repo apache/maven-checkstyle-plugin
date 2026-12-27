@@ -39,6 +39,7 @@ import org.apache.maven.internal.aether.DefaultRepositorySystemSessionFactory;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.plugin.MojoExecutionException;
+import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.FileUtils;
 import org.eclipse.aether.DefaultRepositorySystemSession;
@@ -457,6 +458,78 @@ public class CheckstyleReportScenarioTest {
         setVariableValueToObject(mojo, "reactorProjects", Arrays.asList(testMavenProject, new MavenProject()));
 
         assertTrue(mojo.canGenerateReport());
+    }
+
+    /** #815: with excludeGeneratedSources, the source roots below the build directory of each module are not checked. */
+    @Basedir("/report-scenarios/GH-815")
+    @InjectMojo(goal = "checkstyle-aggregate", pom = "pom.xml")
+    @MojoParameter(name = "excludeGeneratedSources", value = "true")
+    @Test
+    public void testAggregateReportExcludesGeneratedSources(CheckstyleAggregateReport mojo) throws Exception {
+        executeAggregateReport(mojo);
+
+        for (String module : new String[] {"A", "B"}) {
+            assertTrue(resultFileMentions("Main" + module + ".java"));
+            assertTrue(resultFileMentions("MainTest" + module + ".java"));
+            assertFalse(resultFileMentions("Generated" + module + ".java"));
+            assertFalse(resultFileMentions("GeneratedTest" + module + ".java"));
+        }
+    }
+
+    /** #815: control for the test above, by default the generated sources of the modules are checked. */
+    @Basedir("/report-scenarios/GH-815")
+    @InjectMojo(goal = "checkstyle-aggregate", pom = "pom.xml")
+    @Test
+    public void testAggregateReportChecksGeneratedSourcesByDefault(CheckstyleAggregateReport mojo) throws Exception {
+        Log log = executeAggregateReport(mojo);
+
+        for (String module : new String[] {"A", "B"}) {
+            assertTrue(resultFileMentions("Main" + module + ".java"));
+            assertTrue(resultFileMentions("MainTest" + module + ".java"));
+            assertTrue(resultFileMentions("Generated" + module + ".java"));
+            assertTrue(resultFileMentions("GeneratedTest" + module + ".java"));
+        }
+        Mockito.verify(log, Mockito.never()).debug(Mockito.contains("ourceDirectories'"));
+    }
+
+    /** #815: the aggregate report ignores configured source directories, and logs it. */
+    @Basedir("/report-scenarios/GH-815")
+    @InjectMojo(goal = "checkstyle-aggregate", pom = "pom.xml")
+    @MojoParameter(name = "sourceDirectories", value = "module-a/src/main/java")
+    @MojoParameter(name = "testSourceDirectories", value = "module-a/src/test/java")
+    @Test
+    public void testAggregateReportLogsIgnoredSourceDirectories(CheckstyleAggregateReport mojo) throws Exception {
+        Log log = executeAggregateReport(mojo);
+
+        assertTrue(resultFileMentions("MainB.java"));
+        assertTrue(resultFileMentions("MainTestB.java"));
+        Mockito.verify(log).debug(Mockito.contains("'sourceDirectories'"));
+        Mockito.verify(log).debug(Mockito.contains("'testSourceDirectories'"));
+    }
+
+    private Log executeAggregateReport(CheckstyleAggregateReport mojo) throws Exception {
+        testMavenProject.setExecutionRoot(true);
+        setVariableValueToObject(
+                mojo, "reactorProjects", Arrays.asList(testMavenProject, module("module-a"), module("module-b")));
+        Log log = Mockito.mock(Log.class);
+        mojo.setLog(log);
+
+        mojo.execute();
+        return log;
+    }
+
+    private MavenProject module(String name) {
+        File basedir = new File(testMavenProject.getBasedir(), name);
+        MavenProject module = new MavenProject();
+        module.setFile(new File(basedir, "pom.xml"));
+        module.getBuild().setDirectory(new File(basedir, "build").getAbsolutePath());
+        module.getBuild().setOutputDirectory(new File(basedir, "build/classes").getAbsolutePath());
+        module.getBuild().setTestOutputDirectory(new File(basedir, "build/test-classes").getAbsolutePath());
+        module.addCompileSourceRoot(new File(basedir, "src/main/java").getAbsolutePath());
+        module.addCompileSourceRoot(new File(basedir, "build/generated-sources").getAbsolutePath());
+        module.addTestCompileSourceRoot(new File(basedir, "src/test/java").getAbsolutePath());
+        module.addTestCompileSourceRoot(new File(basedir, "build/generated-test-sources").getAbsolutePath());
+        return module;
     }
 
     /** A result file is only written when there are files to check. */

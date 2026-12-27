@@ -146,6 +146,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                 for (String compileSourceRoot : compileSourceRoots) {
                     sourceDirectories.add(new File(compileSourceRoot));
                 }
+                removeGeneratedSources(request, childProject, sourceDirectories);
                 sourceDirectoriesByProject.put(childProject, sourceDirectories);
 
                 testSourceDirectories =
@@ -154,6 +155,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                 for (String testCompileSourceRoot : testCompileSourceRoots) {
                     testSourceDirectories.add(new File(testCompileSourceRoot));
                 }
+                removeGeneratedSources(request, childProject, testSourceDirectories);
                 testSourceDirectoriesByProject.put(childProject, testSourceDirectories);
 
                 prepareCheckstylePaths(
@@ -674,6 +676,9 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
                     testSourceDirectories.add(new File(testCompileSourceRoot));
                 }
 
+                removeGeneratedSources(request, project, sourceDirectories);
+                removeGeneratedSources(request, project, testSourceDirectories);
+
                 addFilesToProcess(
                         request,
                         sourceDirectories,
@@ -703,6 +708,21 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
         List<File> sortedFiles = new ArrayList<>(files);
         sortedFiles.sort(Comparator.comparing(File::getPath));
         return sortedFiles;
+    }
+
+    /**
+     * Removes the directories below the build directory of the module, if the request excludes generated sources.
+     */
+    private static void removeGeneratedSources(
+            CheckstyleExecutorRequest request, MavenProject module, Collection<File> directories) {
+        if (request.isExcludeGeneratedSources()) {
+            Path buildDirectory = FileUtils.resolveFile(
+                            module.getBasedir(), module.getBuild().getDirectory())
+                    .toPath();
+            directories.removeIf(directory -> FileUtils.resolveFile(module.getBasedir(), directory.getPath())
+                    .toPath()
+                    .startsWith(buildDirectory));
+        }
     }
 
     private void addFilesToProcess(
