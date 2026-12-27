@@ -280,8 +280,8 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      *
      * @since 2.13
      */
-    // Compatibility with all Maven 3: default of 'project.compileSourceRoots' is done manually because of MNG-5440
-    // See https://github.com/apache/maven-checkstyle-plugin/issues/807
+    // The default is set in getSourceDirectories() and not in the annotation, because
+    // excludeGeneratedSources must only filter the default, not configured directories
     @Parameter
     private List<String> sourceDirectories;
 
@@ -302,8 +302,8 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      *
      * @since 2.13
      */
-    // Compatibility with all Maven 3: default of 'project.testCompileSourceRoots' is done manually because of MNG-5440
-    // See https://github.com/apache/maven-checkstyle-plugin/issues/807
+    // The default is set in getTestSourceDirectories() and not in the annotation, because
+    // excludeGeneratedSources must only filter the default, not configured directories
     @Parameter
     private List<String> testSourceDirectories;
 
@@ -486,6 +486,9 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
 
     /**
      * Specifies whether generated source files should be excluded from Checkstyle.
+     * This excludes source directories below <code>${project.build.directory}</code>, but only from the default values
+     * of <code>sourceDirectories</code> and <code>testSourceDirectories</code>. Directories that you configure
+     * explicitly are not excluded.
      *
      * @since 3.3.1
      */

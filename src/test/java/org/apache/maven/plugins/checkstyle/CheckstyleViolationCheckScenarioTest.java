@@ -281,6 +281,23 @@ public class CheckstyleViolationCheckScenarioTest {
                 () -> "Missing the violation count in: " + execution.output);
     }
 
+    /** #807: excludeGeneratedSources does not exclude an explicitly configured directory below the build directory. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-412")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "sourceDirectories", value = "build/generated-sources/antlr4")
+    @Test
+    public void testExcludeGeneratedSourcesKeepsConfiguredDirectory(CheckstyleViolationCheckMojo mojo)
+            throws Exception {
+        Build build = new Build();
+        build.setDirectory(new File(project.getBasedir(), "build").getAbsolutePath());
+        project.getModel().setBuild(build);
+
+        Execution execution = execute(mojo);
+
+        execution.failure(MojoFailureException.class);
+        assertChecked(execution, "GeneratedParser.java");
+    }
+
     /** MCHECKSTYLE-214: a resource that is excluded from the jar, but matches resourceIncludes, is still checked. */
     @Basedir("/check-scenarios/MCHECKSTYLE-214-basedir-resource")
     @InjectMojo(goal = "check", pom = "pom.xml")
