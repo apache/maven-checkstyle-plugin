@@ -116,11 +116,6 @@ public class CheckstyleExecutorRequest {
     private List<Artifact> licenseArtifacts;
 
     /**
-     * @since 2.12.1
-     */
-    private List<Artifact> configurationArtifacts;
-
-    /**
      * @since 3.0.0
      */
     private boolean omitIgnoredModules;
@@ -408,26 +403,6 @@ public class CheckstyleExecutorRequest {
      */
     public CheckstyleExecutorRequest setLicenseArtifacts(List<Artifact> licenseArtifacts) {
         this.licenseArtifacts = licenseArtifacts;
-        return this;
-    }
-
-    /**
-     * Returns a list of artifacts, which may contain the checkstyle configuration.
-     *
-     * @return the license artifacts
-     */
-    public List<Artifact> getConfigurationArtifacts() {
-        return configurationArtifacts;
-    }
-
-    /**
-     * Sets a list of artifacts, which may contain the checkstyle configuration.
-     *
-     * @param configArtifacts list of artifacts
-     * @return this object
-     */
-    public CheckstyleExecutorRequest setConfigurationArtifacts(List<Artifact> configArtifacts) {
-        this.configurationArtifacts = configArtifacts;
         return this;
     }
 
