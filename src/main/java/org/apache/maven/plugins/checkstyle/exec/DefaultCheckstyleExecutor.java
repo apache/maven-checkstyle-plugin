@@ -278,7 +278,7 @@ public class DefaultCheckstyleExecutor implements CheckstyleExecutor {
      * @return the severity level
      * @throws CheckstyleExecutorException if the value is not a valid severity level
      */
-    static SeverityLevel parseViolationSeverity(String violationSeverity) throws CheckstyleExecutorException {
+    public static SeverityLevel parseViolationSeverity(String violationSeverity) throws CheckstyleExecutorException {
         if (violationSeverity == null || violationSeverity.trim().isEmpty()) {
             return SeverityLevel.ERROR;
         }

@@ -734,4 +734,33 @@ public class CheckstyleViolationCheckScenarioTest {
             lines.append("[ERROR] ").append(content).append('\n');
         }
     }
+
+    /** An unknown severity level is a configuration error, not a level that no violation reaches. */
+    @Basedir("/check-scenarios/MCHECKSTYLE-268")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "violationSeverity", value = "warn")
+    @Test
+    public void testUnknownViolationSeverity(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "Invalid violationSeverity 'warn', valid values are 'error', 'warning' and 'info'.",
+                execution.failure(MojoExecutionException.class).getMessage());
+    }
+
+    @Basedir("/check-scenarios/MCHECKSTYLE-268")
+    @InjectMojo(goal = "check", pom = "pom.xml")
+    @MojoParameter(name = "violationSeverity", value = "Warning")
+    @Test
+    public void testViolationSeverityIsNotCaseSensitive(CheckstyleViolationCheckMojo mojo) throws Exception {
+        project.addCompileSourceRoot("src/main/java");
+
+        Execution execution = execute(mojo);
+
+        assertEquals(
+                "You have 3 Checkstyle violations (error: 0, warning: 3).",
+                execution.failure(MojoFailureException.class).getMessage());
+    }
 }
