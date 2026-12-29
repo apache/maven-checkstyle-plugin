@@ -438,13 +438,13 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
         sink.text(getI18nString("file"));
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        severityText("info", TEXT_ABBREV);
+        severityText("info", TEXT_TITLE);
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        severityText("warning", TEXT_ABBREV);
+        severityText("warning", TEXT_TITLE);
         sink.tableHeaderCell_();
         sink.tableHeaderCell();
-        severityText("error", TEXT_ABBREV);
+        severityText("error", TEXT_TITLE);
         sink.tableHeaderCell_();
         sink.tableRow_();
 
