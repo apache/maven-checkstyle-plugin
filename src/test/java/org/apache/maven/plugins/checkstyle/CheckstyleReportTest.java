@@ -270,6 +270,7 @@ public class CheckstyleReportTest {
         Boolean severity = (Boolean) getVariableValueFromObject(mojo, "enableSeveritySummary");
         if (severity) {
             assertTrue(searchHeaderFound, "Test for Severity Summary");
+            assertSeverityHeaders(str, bundle, "s");
         } else {
             assertFalse(searchHeaderFound, "Test for Severity Summary");
         }
@@ -278,9 +279,22 @@ public class CheckstyleReportTest {
         Boolean files = (Boolean) getVariableValueFromObject(mojo, "enableFilesSummary");
         if (files) {
             assertTrue(searchHeaderFound, "Test for Files Summary");
+            assertSeverityHeaders(str, bundle, "s.abbrev");
         } else {
             assertFalse(searchHeaderFound, "Test for Files Summary");
         }
+    }
+
+    /** The severity columns have a Unicode icon, which is written as character reference, in front of the name. */
+    private static void assertSeverityHeaders(String report, ResourceBundle bundle, String suffix) {
+        assertSeverityHeader(report, "&#x1f4a1;", bundle.getString("report.checkstyle.info" + suffix));
+        assertSeverityHeader(report, "&#x26c5;", bundle.getString("report.checkstyle.warning" + suffix));
+        assertSeverityHeader(report, "&#x1f329;&#xfe0f;", bundle.getString("report.checkstyle.error" + suffix));
+    }
+
+    private static void assertSeverityHeader(String report, String icon, String text) {
+        String header = "<th>" + icon + "&#160;" + text + "</th>";
+        assertTrue(report.contains(header), () -> "Severity header is missing: " + header);
     }
 
     private ClassLoader getClassLoader() {

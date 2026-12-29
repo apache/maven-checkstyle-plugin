@@ -609,7 +609,8 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     }
 
     /**
-     * Render the name of the given severity level as text, without the site skin's severity images.
+     * Render the given severity level as a Unicode icon followed by its name. The icon is text, so the report does not
+     * depend on images of the site skin.
      *
      * @param level one of <code>INFO</code>, <code>WARNING</code> or <code>ERROR</code> constants
      * @param textType one of <code>TEXT_SIMPLE</code>, <code>TEXT_TITLE</code> or <code>TEXT_ABBREV</code> constants
@@ -626,7 +627,31 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
             default:
                 suffix = "";
         }
+        String icon = getSeverityIcon(level);
+        if (icon != null) {
+            sink.text(icon);
+            sink.nonBreakingSpace();
+        }
         sink.text(getI18nString(level + suffix));
+    }
+
+    /**
+     * Get the Unicode icon of the given severity level.
+     *
+     * @param level the name of the severity level
+     * @return the icon, or <code>null</code> if there is none for the level
+     */
+    private static String getSeverityIcon(String level) {
+        switch (level) {
+            case "info":
+                return "\uD83D\uDCA1"; // U+1F4A1 electric light bulb
+            case "warning":
+                return "\u26C5"; // U+26C5 sun behind cloud
+            case "error":
+                return "\uD83C\uDF29\uFE0F"; // U+1F329 cloud with lightning, U+FE0F requests the emoji style
+            default:
+                return null;
+        }
     }
 
     private List<ConfReference> sortConfiguration(CheckstyleResults results) {
