@@ -60,6 +60,7 @@ import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutor;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutorException;
 import org.apache.maven.plugins.checkstyle.exec.CheckstyleExecutorRequest;
+import org.apache.maven.plugins.checkstyle.exec.DefaultCheckstyleExecutor;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.configuration.PlexusConfiguration;
 import org.codehaus.plexus.util.FileUtils;
@@ -550,6 +551,13 @@ public class CheckstyleViolationCheckMojo extends AbstractMojo {
     public void execute() throws MojoExecutionException, MojoFailureException {
         if (isSkipped()) {
             return;
+        }
+
+        try {
+            violationSeverity = DefaultCheckstyleExecutor.parseViolationSeverity(violationSeverity)
+                    .getName();
+        } catch (CheckstyleExecutorException e) {
+            throw new MojoExecutionException(e.getMessage(), e);
         }
 
         outputXmlFile = outputFile;
