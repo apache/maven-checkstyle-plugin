@@ -270,7 +270,7 @@ public class CheckstyleReportTest {
         Boolean severity = (Boolean) getVariableValueFromObject(mojo, "enableSeveritySummary");
         if (severity) {
             assertTrue(searchHeaderFound, "Test for Severity Summary");
-            assertSeverityHeaders(str, bundle, "s");
+            assertSeverityHeaders(str, bundle);
         } else {
             assertFalse(searchHeaderFound, "Test for Severity Summary");
         }
@@ -279,17 +279,17 @@ public class CheckstyleReportTest {
         Boolean files = (Boolean) getVariableValueFromObject(mojo, "enableFilesSummary");
         if (files) {
             assertTrue(searchHeaderFound, "Test for Files Summary");
-            assertSeverityHeaders(str, bundle, "s.abbrev");
+            assertSeverityHeaders(str, bundle);
         } else {
             assertFalse(searchHeaderFound, "Test for Files Summary");
         }
     }
 
     /** The severity columns have a Unicode icon, which is written as character reference, in front of the name. */
-    private static void assertSeverityHeaders(String report, ResourceBundle bundle, String suffix) {
-        assertSeverityHeader(report, "&#x1f4a1;", bundle.getString("report.checkstyle.info" + suffix));
-        assertSeverityHeader(report, "&#x26c5;", bundle.getString("report.checkstyle.warning" + suffix));
-        assertSeverityHeader(report, "&#x1f329;&#xfe0f;", bundle.getString("report.checkstyle.error" + suffix));
+    private static void assertSeverityHeaders(String report, ResourceBundle bundle) {
+        assertSeverityHeader(report, "&#x1f4a1;", bundle.getString("report.checkstyle.infos"));
+        assertSeverityHeader(report, "&#x26c5;", bundle.getString("report.checkstyle.warnings"));
+        assertSeverityHeader(report, "&#x1f329;&#xfe0f;", bundle.getString("report.checkstyle.errors"));
     }
 
     private static void assertSeverityHeader(String report, String icon, String text) {
