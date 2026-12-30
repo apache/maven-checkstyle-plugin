@@ -51,7 +51,6 @@ import org.codehaus.plexus.i18n.I18N;
 public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
     private static final int TEXT_SIMPLE = 1;
     private static final int TEXT_TITLE = 2;
-    private static final int TEXT_ABBREV = 3;
 
     private final I18N i18n;
 
@@ -613,20 +612,10 @@ public class CheckstyleReportRenderer extends AbstractMavenReportRenderer {
      * depend on images of the site skin.
      *
      * @param level one of <code>INFO</code>, <code>WARNING</code> or <code>ERROR</code> constants
-     * @param textType one of <code>TEXT_SIMPLE</code>, <code>TEXT_TITLE</code> or <code>TEXT_ABBREV</code> constants
+     * @param textType one of <code>TEXT_SIMPLE</code> or <code>TEXT_TITLE</code> constants
      */
     private void severityText(String level, int textType) {
-        String suffix;
-        switch (textType) {
-            case TEXT_TITLE:
-                suffix = "s";
-                break;
-            case TEXT_ABBREV:
-                suffix = "s.abbrev";
-                break;
-            default:
-                suffix = "";
-        }
+        String suffix = textType == TEXT_TITLE ? "s" : "";
         String icon = getSeverityIcon(level);
         if (icon != null) {
             sink.text(icon);
