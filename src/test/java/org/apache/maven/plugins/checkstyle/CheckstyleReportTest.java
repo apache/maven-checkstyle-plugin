@@ -24,7 +24,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.ResourceBundle;
 
 import org.apache.maven.api.plugin.testing.Basedir;
@@ -41,16 +43,21 @@ import org.apache.maven.internal.aether.DefaultRepositorySystemSessionFactory;
 import org.apache.maven.model.Plugin;
 import org.apache.maven.plugin.MojoExecution;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.reporting.MavenReportException;
 import org.eclipse.aether.DefaultRepositorySystemSession;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 import static org.apache.maven.api.plugin.testing.MojoExtension.getVariableValueFromObject;
+import static org.apache.maven.api.plugin.testing.MojoExtension.setVariableValueToObject;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -118,6 +125,21 @@ public class CheckstyleReportTest {
         mojo.execute();
 
         assertGeneratedReport(mojo);
+    }
+
+    @Basedir("/plugin-configs")
+    @InjectMojo(goal = "checkstyle", pom = "min-plugin-config.xml")
+    @MojoParameter(name = "outputFileFormat", value = "invalid")
+    @Test
+    public void testInvalidFormatKeepsOutputFile(CheckstyleReport mojo, @TempDir Path tempDir) throws Exception {
+        Path outputFile = tempDir.resolve("checkstyle-result.xml");
+        Files.write(outputFile, "previous result".getBytes(StandardCharsets.UTF_8));
+        setVariableValueToObject(mojo, "outputFile", outputFile.toFile());
+
+        MavenReportException e = assertThrows(MavenReportException.class, () -> mojo.executeReport(Locale.ENGLISH));
+
+        assertEquals("Invalid output file format: (invalid). Must be 'plain', 'sarif' or 'xml'.", e.getMessage());
+        assertEquals("previous result", new String(Files.readAllBytes(outputFile), StandardCharsets.UTF_8));
     }
 
     // We need to change the basedir to point to test repository without site.xml file.

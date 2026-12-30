@@ -20,6 +20,10 @@ package org.apache.maven.plugins.checkstyle;
 
 import javax.inject.Inject;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.apache.maven.api.di.Provides;
 import org.apache.maven.api.plugin.testing.InjectMojo;
 import org.apache.maven.api.plugin.testing.MojoParameter;
@@ -30,7 +34,11 @@ import org.apache.maven.plugin.descriptor.PluginDescriptor;
 import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import static org.apache.maven.api.plugin.testing.MojoExtension.setVariableValueToObject;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -93,6 +101,21 @@ public class CheckstyleViolationCheckMojoTest {
     @Test
     public void testNoOutputFile(CheckstyleViolationCheckMojo mojo) throws Exception {
         mojo.execute();
+    }
+
+    @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
+    @MojoParameter(name = "outputFileFormat", value = "invalid")
+    @Test
+    public void testInvalidFormatKeepsOutputFile(CheckstyleViolationCheckMojo mojo, @TempDir Path tempDir)
+            throws Exception {
+        Path outputFile = tempDir.resolve("checkstyle-result.xml");
+        Files.write(outputFile, "previous result".getBytes(StandardCharsets.UTF_8));
+        setVariableValueToObject(mojo, "outputFile", outputFile.toFile());
+
+        MojoFailureException e = assertThrows(MojoFailureException.class, mojo::execute);
+
+        assertEquals("Invalid output file format: (invalid). Must be 'plain', 'sarif' or 'xml'.", e.getMessage());
+        assertEquals("previous result", new String(Files.readAllBytes(outputFile), StandardCharsets.UTF_8));
     }
 
     @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
