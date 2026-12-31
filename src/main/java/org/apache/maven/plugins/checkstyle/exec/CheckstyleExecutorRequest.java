@@ -63,6 +63,8 @@ public class CheckstyleExecutorRequest {
 
     private Collection<File> sourceDirectories;
 
+    private boolean excludeGeneratedSources;
+
     private boolean includeResources;
 
     private boolean includeTestResources;
@@ -416,6 +418,26 @@ public class CheckstyleExecutorRequest {
      */
     public CheckstyleExecutorRequest setIncludeResources(boolean includeResources) {
         this.includeResources = includeResources;
+        return this;
+    }
+
+    /**
+     * Returns whether an aggregate request excludes the source directories below the build directory of each module.
+     *
+     * @return <code>true</code> if generated sources are excluded
+     */
+    public boolean isExcludeGeneratedSources() {
+        return excludeGeneratedSources;
+    }
+
+    /**
+     * Only evaluated for an aggregate request. Otherwise, the source directories of the request are used as they are.
+     *
+     * @param excludeGeneratedSources whether to exclude the source directories below the build directory of each module
+     * @return this object
+     */
+    public CheckstyleExecutorRequest setExcludeGeneratedSources(boolean excludeGeneratedSources) {
+        this.excludeGeneratedSources = excludeGeneratedSources;
         return this;
     }
 

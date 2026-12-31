@@ -272,6 +272,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     /**
      * Specifies the location of the source directories to be used for Checkstyle.
      * Default value is <code>${project.compileSourceRoots}</code>.
+     * The aggregate report ignores this parameter and always checks the source directories of each module.
      *
      * @since 2.13
      */
@@ -294,6 +295,7 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     /**
      * Specifies the location of the test source directories to be used for Checkstyle.
      * Default value is <code>${project.testCompileSourceRoots}</code>.
+     * The aggregate report ignores this parameter and always uses the test source directories of each module.
      *
      * @since 2.13
      */
@@ -483,7 +485,8 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
      * Specifies whether generated source files should be excluded from Checkstyle.
      * This excludes source directories below <code>${project.build.directory}</code>, but only from the default values
      * of <code>sourceDirectories</code> and <code>testSourceDirectories</code>. Directories that you configure
-     * explicitly are not excluded.
+     * explicitly are not excluded. The aggregate report excludes the source directories below the build directory of
+     * each module.
      *
      * @since 3.3.1
      */
@@ -579,7 +582,13 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
             CheckstyleExecutorRequest request = createRequest()
                     .setLicenseArtifacts(PluginDependencies.collectArtifacts(project, plugin))
                     .setOmitIgnoredModules(omitIgnoredModules)
+                    .setExcludeGeneratedSources(excludeGeneratedSources)
                     .setConfigLocation(effectiveConfigLocation);
+
+            if (request.isAggregate()) {
+                logIfIgnoredByAggregate(sourceDirectories, "sourceDirectories");
+                logIfIgnoredByAggregate(testSourceDirectories, "testSourceDirectories");
+            }
 
             CheckstyleResults results = checkstyleExecutor.executeCheckstyle(request);
 
@@ -610,6 +619,13 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
         } finally {
             // be sure to restore original context classloader
             Thread.currentThread().setContextClassLoader(currentClassLoader);
+        }
+    }
+
+    private void logIfIgnoredByAggregate(Object parameter, String name) {
+        if (parameter != null) {
+            getLog().debug("The aggregate report ignores the parameter '" + name
+                    + "' and uses the source directories of each module.");
         }
     }
 
@@ -702,22 +718,23 @@ public abstract class AbstractCheckstyleReport extends AbstractMavenReport {
     }
 
     protected List<File> getSourceDirectories() {
-        if (sourceDirectories == null) {
-            sourceDirectories = filterBuildTarget(project.getCompileSourceRoots());
-        }
-        List<File> sourceDirs = new ArrayList<>(sourceDirectories.size());
-        for (String sourceDir : sourceDirectories) {
+        // do not assign the default to the parameter, to be able to tell whether it is configured
+        List<String> directories =
+                sourceDirectories == null ? filterBuildTarget(project.getCompileSourceRoots()) : sourceDirectories;
+        List<File> sourceDirs = new ArrayList<>(directories.size());
+        for (String sourceDir : directories) {
             sourceDirs.add(FileUtils.resolveFile(project.getBasedir(), sourceDir));
         }
         return sourceDirs;
     }
 
     protected List<File> getTestSourceDirectories() {
-        if (testSourceDirectories == null) {
-            testSourceDirectories = filterBuildTarget(project.getTestCompileSourceRoots());
-        }
-        List<File> testSourceDirs = new ArrayList<>(testSourceDirectories.size());
-        for (String testSourceDir : testSourceDirectories) {
+        // do not assign the default to the parameter, to be able to tell whether it is configured
+        List<String> directories = testSourceDirectories == null
+                ? filterBuildTarget(project.getTestCompileSourceRoots())
+                : testSourceDirectories;
+        List<File> testSourceDirs = new ArrayList<>(directories.size());
+        for (String testSourceDir : directories) {
             testSourceDirs.add(FileUtils.resolveFile(project.getBasedir(), testSourceDir));
         }
         return testSourceDirs;
