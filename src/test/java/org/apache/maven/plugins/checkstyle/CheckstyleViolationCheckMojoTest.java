@@ -32,7 +32,9 @@ import org.apache.maven.project.MavenProject;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -146,5 +148,40 @@ public class CheckstyleViolationCheckMojoTest {
     @Test
     public void testNoFail(CheckstyleViolationCheckMojo mojo) throws Exception {
         mojo.execute();
+    }
+
+    @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
+    @MojoParameter(name = "outputFile", value = "src/test/resources/plugin-configs/check-plugin-warning-output.xml")
+    @MojoParameter(name = "skipExec", value = "true")
+    @MojoParameter(name = "maxAllowedViolations", value = "1")
+    @MojoParameter(name = "violationSeverity", value = "error")
+    @MojoParameter(name = "logViolationsToConsole", value = "true")
+    @MojoParameter(name = "logWarnings", value = "true")
+    @Test
+    public void testWarningsAreLoggedWhenOptedIn(CheckstyleViolationCheckMojo mojo) throws Exception {
+        Log log = mock(Log.class);
+        mojo.setLog(log);
+
+        mojo.execute();
+
+        verify(log).error(contains("An error violation"));
+        verify(log).warn(contains("A warning violation"));
+    }
+
+    @InjectMojo(goal = "check", pom = "src/test/resources/plugin-configs/check-plugin-config.xml")
+    @MojoParameter(name = "outputFile", value = "src/test/resources/plugin-configs/check-plugin-warning-output.xml")
+    @MojoParameter(name = "skipExec", value = "true")
+    @MojoParameter(name = "maxAllowedViolations", value = "1")
+    @MojoParameter(name = "violationSeverity", value = "error")
+    @MojoParameter(name = "logViolationsToConsole", value = "true")
+    @Test
+    public void testWarningsRemainHiddenByDefault(CheckstyleViolationCheckMojo mojo) throws Exception {
+        Log log = mock(Log.class);
+        mojo.setLog(log);
+
+        mojo.execute();
+
+        verify(log).error(contains("An error violation"));
+        verify(log, never()).warn(contains("A warning violation"));
     }
 }
